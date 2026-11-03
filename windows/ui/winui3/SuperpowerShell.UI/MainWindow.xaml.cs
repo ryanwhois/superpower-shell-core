@@ -1,0 +1,1385 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Threading;
+using System.Globalization;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using Windows.Storage;
+using SuperpowerShell.Monitoring;
+using SuperpowerShell.UI.Models;
+using SuperpowerShell.UI.Services;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace SuperpowerShell.UI;
+
+public sealed partial class MainWindow : Window
+{
+	private readonly IMonitoringService _monitoring;
+	private readonly SpsBridge _bridge;
+	private readonly DispatcherTimer _clockTimer;
+	private readonly Dictionary<string, Control> _parameterInputs = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, Button> _categoryPills = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, Button> _recentCommandPills = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, Button> _pinnedCommandPills = new(StringComparer.OrdinalIgnoreCase);
+	private readonly Dictionary<string, int> _categoryCounts = new(StringComparer.OrdinalIgnoreCase);
+	private readonly List<SpsRunHistoryItem> _history = new();
+	private readonly List<string> _recentCommands = new();
+	private readonly List<string> _pinnedCommands = new();
+	private const int MaxHistoryItems = 200;
+	private const int MaxRecentCommands = 6;
+	private const int MaxPinnedCommands = 12;
+	private const double NarrowLayoutBreakpoint = 900;
+	private const string AllCategoriesFilter = "All Categories";
+	private const string PinnedCommandsStorageKey = "SpsPinnedCommandsV1";
+	private readonly string _systemProfileMeta;
+
+	private IList<SpsCommand> _allCommands = Array.Empty<SpsCommand>();
+	private string _selectedCategoryFilter = AllCategoriesFilter;
+	private SpsCommand? _selectedCommand;
+	private CancellationTokenSource? _runCancellationTokenSource;
+	private bool _isBusy;
+	private bool _isCategorySelectionSync;
+	private bool _hasLoaded;
+	private bool _inputsAreValid = true;
+	private bool _buildingParameterForm;
+	private string _commandPreview = string.Empty;
+	private SpsRunHistoryItem? _displayedRun;
+	private CommandSortMode _sortMode = CommandSortMode.Name;
+
+	public MainWindow(IMonitoringService monitoring, string debugLogPath)
+	{
+		ArgumentNullException.ThrowIfNull(monitoring);
+		ArgumentException.ThrowIfNullOrWhiteSpace(debugLogPath);
+
+		_monitoring = monitoring;
+		_bridge = new SpsBridge(monitoring, debugLogPath);
+		InitializeComponent();
+		_systemProfileMeta = GetUserProfileMetaLabel();
+		ProfileText.Text = GetUserProfileLabel();
+		UpdateClockText();
+		_clockTimer = new DispatcherTimer();
+		_clockTimer.Interval = TimeSpan.FromSeconds(1);
+		_clockTimer.Tick += ClockTimer_Tick;
+		_clockTimer.Start();
+		LoadPinnedCommands();
+		UpdateProfileState("Ready");
+		UpdateFilterClearVisibility();
+		UpdateFavoriteCommandButtonState();
+		SortCombo.SelectedIndex = 0;
+		Closed += MainWindow_Closed;
+		Activated += MainWindow_Activated;
+	}
+
+	private async void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
+	{
+		if (_hasLoaded)
+		{
+			return;
+		}
+
+		_hasLoaded = true;
+		ProfileText.Text = GetUserProfileLabel();
+		UpdateProfileState("Loaded");
+		UpdateClockText();
+		InvocationText.Text = _bridge.InvocationSummary;
+		var monitoringSummary = _monitoring.IsRemoteEnabled ? "local file + Sentry" : "local file";
+		ShowOperation(
+			"Bridge",
+			$"Bridge context: {_bridge.DebugSummary}. Monitoring: {monitoringSummary}.",
+			InfoBarSeverity.Informational);
+		HistoryList.ItemsSource = _history;
+		_monitoring.AddBreadcrumb("ui.lifecycle", "Main window activated.");
+		await RefreshLogTailAsync();
+		await RefreshCatalogAsync();
+	}
+
+	private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs args)
+	{
+		ApplyResponsiveLayout(args.NewSize.Width < NarrowLayoutBreakpoint);
+	}
+
+	private void ApplyResponsiveLayout(bool useNarrowLayout)
+	{
+		UserProfilePanel.Visibility = useNarrowLayout ? Visibility.Collapsed : Visibility.Visible;
+		QuickAccessExpander.Visibility = useNarrowLayout ? Visibility.Collapsed : Visibility.Visible;
+		if (useNarrowLayout)
+		{
+			RootGrid.Padding = new Thickness(12);
+			HeaderSubtitle.Visibility = Visibility.Collapsed;
+			HeaderText.FontSize = 24;
+			HeaderCommandBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Collapsed;
+			BrowserColumn.Width = new GridLength(1, GridUnitType.Star);
+			PaneSeparatorColumn.Width = new GridLength(0);
+			WorkspaceColumn.Width = new GridLength(0);
+			BrowserRow.Height = new GridLength(240);
+			PaneSeparatorRow.Height = new GridLength(12);
+			WorkspaceRow.Height = new GridLength(1, GridUnitType.Star);
+			Grid.SetRow(BrowserPane, 0);
+			Grid.SetColumn(BrowserPane, 0);
+			Grid.SetRow(WorkspacePane, 2);
+			Grid.SetColumn(WorkspacePane, 0);
+			return;
+		}
+
+		RootGrid.Padding = new Thickness(24, 16, 24, 20);
+		HeaderSubtitle.Visibility = Visibility.Visible;
+		HeaderText.FontSize = 28;
+		HeaderCommandBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Right;
+		BrowserColumn.Width = new GridLength(320);
+		PaneSeparatorColumn.Width = new GridLength(20);
+		WorkspaceColumn.Width = new GridLength(1, GridUnitType.Star);
+		BrowserRow.Height = new GridLength(1, GridUnitType.Star);
+		PaneSeparatorRow.Height = new GridLength(0);
+		WorkspaceRow.Height = new GridLength(0);
+		Grid.SetRow(BrowserPane, 0);
+		Grid.SetColumn(BrowserPane, 0);
+		Grid.SetRow(WorkspacePane, 0);
+		Grid.SetColumn(WorkspacePane, 2);
+	}
+
+	private async Task RefreshCatalogAsync()
+	{
+		if (_isBusy)
+		{
+			return;
+		}
+
+		SetBusyState(true, "Refreshing command catalog...");
+
+		try
+		{
+			var status = await _bridge.GetStatusAsync();
+			if (status is not null)
+			{
+				StatusText.Text = $"Superpower Shell v{status.Version ?? "unknown"}";
+			}
+			else
+			{
+				StatusText.Text = "Superpower Shell UI (legacy mode)";
+			}
+
+			if (_displayedRun is null) InvocationText.Text = _bridge.InvocationSummary;
+
+			var commands = await _bridge.GetCommandsAsync();
+			_allCommands = commands
+				.OrderBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+				.ToArray();
+
+			_monitoring.AddBreadcrumb(
+				"sps.catalog",
+				"Command catalog refreshed.",
+				properties: new Dictionary<string, string?>
+				{
+					["command_count"] = _allCommands.Count.ToString()
+				});
+
+			PopulateCategories(_allCommands);
+			UpdateRecentCommands();
+			UpdatePinnedCommands();
+			ApplyFilter();
+			if (CommandList.Items.Count > 0)
+			{
+				CommandList.SelectedIndex = 0;
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			_monitoring.AddBreadcrumb("sps.catalog", "Command catalog refresh cancelled.", MonitoringLevel.Warning);
+			StatusText.Text = "Operation cancelled";
+			ShowOperation("Connection cancelled", "Command catalog refresh was cancelled.", InfoBarSeverity.Warning);
+		}
+		catch (Exception ex)
+		{
+			_monitoring.CaptureException(ex, "catalog.refresh");
+			StatusText.Text = "Unable to connect to SPS";
+			_displayedRun = null;
+			OutputTextBox.Text = ex.Message;
+			ErrorTextBox.Text = ex.ToString();
+			ShowOperation("Connection failure", ex.Message, InfoBarSeverity.Error);
+		}
+		finally
+		{
+			SetBusyState(false);
+		}
+	}
+
+	private void PopulateCategories(IEnumerable<SpsCommand> commands)
+	{
+		var selectedCategory = CategoryCombo.SelectedItem as string;
+		var preferredCategory = string.IsNullOrWhiteSpace(selectedCategory)
+			? _selectedCategoryFilter
+			: selectedCategory;
+
+		_categoryCounts.Clear();
+		foreach (var command in commands)
+		{
+			var category = string.IsNullOrWhiteSpace(command.Category) ? "Uncategorized" : command.Category;
+			_categoryCounts[category] = _categoryCounts.TryGetValue(category, out var count) ? count + 1 : 1;
+		}
+
+		var categories = commands
+			.Select(c => string.IsNullOrWhiteSpace(c.Category) ? "Uncategorized" : c.Category)
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+			.ToList();
+
+		_isCategorySelectionSync = true;
+		CategoryCombo.ItemsSource = null;
+		var allItems = new List<string> { "All Categories" };
+		allItems.AddRange(categories);
+		CategoryCombo.ItemsSource = allItems;
+		CategoryPills.Items.Clear();
+		_categoryPills.Clear();
+		foreach (var category in allItems)
+		{
+			var pill = new Button
+			{
+				Content = string.Equals(category, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase)
+					? $"{category} ({_allCommands.Count})"
+					: $"{category} ({(_categoryCounts.TryGetValue(category, out var value) ? value : 0)})",
+				Tag = category,
+				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
+				MinHeight = 28,
+				HorizontalAlignment = HorizontalAlignment.Left
+			};
+			AutomationProperties.SetName(pill, $"Filter by {category}");
+			AutomationProperties.SetHelpText(pill, $"Show only commands from {category}.");
+			pill.Click += CategoryPill_Click;
+			_categoryPills[category] = pill;
+			CategoryPills.Items.Add(pill);
+		}
+
+		var availableSelection = allItems.FirstOrDefault(c =>
+			string.Equals(c, preferredCategory, StringComparison.OrdinalIgnoreCase)) ?? AllCategoriesFilter;
+		_selectedCategoryFilter = availableSelection;
+		CategoryCombo.SelectedItem = allItems.Contains(availableSelection, StringComparer.OrdinalIgnoreCase)
+			? availableSelection
+			: "All Categories";
+		CategoryCountText.Text = categories.Count == 0
+			? "0 categories"
+			: $"{categories.Count} categor{(categories.Count == 1 ? "y" : "ies")}";
+		ApplyCategorySelectionState();
+		_isCategorySelectionSync = false;
+	}
+
+	private void ApplyFilter()
+	{
+		var category = CategoryCombo.SelectedItem as string ?? _selectedCategoryFilter;
+		var query = SearchBox.Text?.Trim() ?? string.Empty;
+		if (!string.IsNullOrWhiteSpace(category) &&
+			!string.Equals(category, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase))
+		{
+			_selectedCategoryFilter = category;
+		}
+
+		var filtered = _allCommands.Where(c =>
+		{
+			var matchesCategory = category == null ||
+								 string.IsNullOrWhiteSpace(category) ||
+								 category == "All Categories" ||
+								 string.Equals(c.Category, category, StringComparison.OrdinalIgnoreCase) ||
+								 (string.Equals(category, "Uncategorized", StringComparison.OrdinalIgnoreCase) &&
+								  string.IsNullOrWhiteSpace(c.Category));
+			var matchesQuery = string.IsNullOrWhiteSpace(query) ||
+							   c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+							   c.Category.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+							   c.Synopsis.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+							   c.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase);
+			return matchesCategory && matchesQuery;
+		});
+
+		var ordered = _sortMode == CommandSortMode.Category
+			? filtered.OrderBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+			: filtered.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.Category, StringComparer.OrdinalIgnoreCase);
+		var sorted = ordered.ToList();
+
+		CommandList.ItemsSource = sorted;
+		CommandCountText.Text = $"{sorted.Count} of {_allCommands.Count} commands";
+		var hasAnyFilter = !string.IsNullOrWhiteSpace(query) ||
+						   !string.Equals(category, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase);
+		NoResultsText.Text = hasAnyFilter
+			? $"No commands for “{category}” with the text \"{query}\"."
+			: "No commands found.";
+		NoResultsText.Visibility = sorted.Count == 0
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		UpdateFilterClearVisibility();
+		if (sorted.Count == 0)
+		{
+			CommandList.SelectedItem = null;
+		}
+	}
+
+	private void UpdateRecentCommands()
+	{
+		RecentCommandPills.Items.Clear();
+		_recentCommandPills.Clear();
+		NoRecentCommandsText.Visibility = _recentCommands.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+		RecentCommandHeaderText.Text = _recentCommands.Count == 0
+			? "No recent"
+			: $"{_recentCommands.Count} recent";
+
+		foreach (var commandName in _recentCommands)
+		{
+			var button = new Button
+			{
+				Content = commandName,
+				Tag = commandName,
+				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
+				MinHeight = 28,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				IsEnabled = _allCommands.Any(c => string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase))
+			};
+			AutomationProperties.SetName(button, $"Select command {commandName}");
+			AutomationProperties.SetHelpText(button, "Quick open this command from recent runs.");
+			button.Click += RecentCommandPill_Click;
+			_recentCommandPills[commandName] = button;
+			RecentCommandPills.Items.Add(button);
+		}
+	}
+
+	private void UpdatePinnedCommands()
+	{
+		PinnedCommandPills.Items.Clear();
+		_pinnedCommandPills.Clear();
+		NoPinnedCommandsText.Visibility = _pinnedCommands.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+		PinnedCommandHeaderText.Text = _pinnedCommands.Count == 0
+			? "0 pinned"
+			: $"{_pinnedCommands.Count} pinned";
+		ClearPinnedButton.Visibility = _pinnedCommands.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+		foreach (var commandName in _pinnedCommands)
+		{
+			var isAvailable = _allCommands.Any(c => string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase));
+			var button = new Button
+			{
+				Content = commandName,
+				Tag = commandName,
+				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
+				MinHeight = 28,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				IsEnabled = isAvailable
+			};
+			button.Loaded += (_, _) =>
+			{
+				if (isAvailable)
+				{
+					return;
+				}
+
+				button.Opacity = 0.6;
+			};
+			AutomationProperties.SetName(button, $"Open pinned command {commandName}");
+			AutomationProperties.SetHelpText(button, "Quick open this pinned command.");
+			button.Click += PinnedCommandPill_Click;
+			_pinnedCommandPills[commandName] = button;
+			PinnedCommandPills.Items.Add(button);
+		}
+	}
+
+	private void TogglePinnedCommand(string commandName)
+	{
+		if (string.IsNullOrWhiteSpace(commandName))
+		{
+			return;
+		}
+
+		if (TryFindCommandIndex(_pinnedCommands, commandName) is int existingIndex && existingIndex >= 0)
+		{
+			_pinnedCommands.RemoveAt(existingIndex);
+			ShowOperation("Unpinned", $"{commandName} removed from pinned commands.", InfoBarSeverity.Informational);
+		}
+		else
+		{
+			_pinnedCommands.Insert(0, commandName.Trim());
+			while (_pinnedCommands.Count > MaxPinnedCommands)
+			{
+				_pinnedCommands.RemoveAt(_pinnedCommands.Count - 1);
+			}
+
+			ShowOperation("Pinned", $"{commandName} added to pinned commands.", InfoBarSeverity.Success);
+		}
+
+		PersistPinnedCommands();
+		UpdatePinnedCommands();
+		UpdateFavoriteCommandButtonState();
+	}
+
+	private int? TryFindCommandIndex(List<string> list, string commandName)
+	{
+		for (var i = 0; i < list.Count; i++)
+		{
+			if (string.Equals(list[i], commandName, StringComparison.OrdinalIgnoreCase))
+			{
+				return i;
+			}
+		}
+
+		return null;
+	}
+
+	private bool IsPinnedCommand(string? commandName)
+	{
+		if (string.IsNullOrWhiteSpace(commandName))
+		{
+			return false;
+		}
+
+		var normalized = commandName.Trim();
+		return _pinnedCommands.Any(c => string.Equals(c, normalized, StringComparison.OrdinalIgnoreCase));
+	}
+
+	private void PinnedCommandPill_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is not Button { Tag: string commandName })
+		{
+			return;
+		}
+
+		if (!TrySelectCommand(commandName))
+		{
+			ShowOperation("Command unavailable", $"Pinned command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
+		}
+	}
+
+	private void AddRecentCommand(string commandName)
+	{
+		if (string.IsNullOrWhiteSpace(commandName))
+		{
+			return;
+		}
+
+		var normalized = commandName.Trim();
+		_recentCommands.RemoveAll(c => string.Equals(c, normalized, StringComparison.OrdinalIgnoreCase));
+		_recentCommands.Insert(0, normalized);
+		while (_recentCommands.Count > MaxRecentCommands)
+		{
+			_recentCommands.RemoveAt(_recentCommands.Count - 1);
+		}
+
+		UpdateRecentCommands();
+	}
+
+	private bool TrySelectCommand(string commandName)
+	{
+		if (string.IsNullOrWhiteSpace(commandName))
+		{
+			return false;
+		}
+
+		var selected = _allCommands.FirstOrDefault(c =>
+			string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase));
+		if (selected is null)
+		{
+			return false;
+		}
+
+		ClearFilters();
+		CommandList.SelectedItem = selected;
+		CommandList.ScrollIntoView(selected);
+		return true;
+	}
+
+	private void RecentCommandPill_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is not Button { Tag: string commandName })
+		{
+			return;
+		}
+
+		if (!TrySelectCommand(commandName))
+		{
+			ShowOperation("Command unavailable", $"Recent command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
+		}
+	}
+
+	private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+	{
+		ApplyFilter();
+	}
+
+	private void CategoryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (_isCategorySelectionSync)
+		{
+			return;
+		}
+
+		if (CategoryCombo.SelectedItem is string selectedCategory)
+		{
+			SetSelectedCategory(selectedCategory);
+		}
+	}
+
+	private void CategoryPill_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is not Button { Tag: string category })
+		{
+			return;
+		}
+
+		SetSelectedCategory(category);
+	}
+
+	private void SetSelectedCategory(string category)
+	{
+		_selectedCategoryFilter = string.IsNullOrWhiteSpace(category)
+			? AllCategoriesFilter
+			: category;
+
+		_isCategorySelectionSync = true;
+		var desired = _selectedCategoryFilter;
+		CategoryCombo.SelectedItem = desired;
+		ApplyCategorySelectionState();
+		_isCategorySelectionSync = false;
+		ApplyFilter();
+	}
+
+	private void ApplyCategorySelectionState()
+	{
+		var normalStyle = (Style)Application.Current.Resources["CategoryPillButtonStyle"];
+		var selectedStyle = (Style)Application.Current.Resources["CategoryPillButtonSelectedStyle"];
+
+		foreach (var pair in _categoryPills)
+		{
+			pair.Value.Style = string.Equals(pair.Key, _selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)
+				? selectedStyle
+				: normalStyle;
+		}
+	}
+
+	private void ClockTimer_Tick(object? sender, object e)
+	{
+		UpdateClockText();
+	}
+
+	private void UpdateClockText()
+	{
+		ClockText.Text = DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
+	}
+
+	private void UpdateProfileState(string state)
+	{
+		ProfileMetaText.Text = string.IsNullOrWhiteSpace(_systemProfileMeta)
+			? state
+			: $"{state} · {_systemProfileMeta}";
+		ProfileStateText.Text = state;
+	}
+
+	private static string GetUserProfileLabel()
+	{
+		var user = Environment.UserName;
+		if (string.IsNullOrWhiteSpace(user))
+		{
+			return "Local user";
+		}
+
+		return string.IsNullOrWhiteSpace(Environment.UserDomainName)
+			? user
+			: $"{Environment.UserDomainName}\\{user}";
+	}
+
+	private static string GetUserProfileMetaLabel()
+	{
+		var machine = Environment.MachineName;
+		var timezone = TimeZoneInfo.Local.DisplayName;
+		var runtimeBitness = Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit";
+		return $"{machine} · {timezone} · {runtimeBitness}";
+	}
+
+	private void LoadPinnedCommands()
+	{
+		_pinnedCommands.Clear();
+		try
+		{
+			string? raw = null;
+			if (File.Exists(PinnedCommandsPath)) raw = File.ReadAllText(PinnedCommandsPath);
+			else
+			{
+				// Retain packaged preferences on first launch; unpackaged builds do not require package identity.
+				try { raw = ApplicationData.Current.LocalSettings.Values[PinnedCommandsStorageKey] as string; }
+				catch (Exception) { /* Package-backed settings are unavailable in portable builds. */ }
+			}
+			if (!string.IsNullOrWhiteSpace(raw))
+			{
+				var commands = raw.Split('\n');
+				foreach (var item in commands)
+				{
+					var commandName = item.Trim();
+					if (string.IsNullOrWhiteSpace(commandName))
+					{
+						continue;
+					}
+
+					if (_pinnedCommands.Any(c => string.Equals(c, commandName, StringComparison.OrdinalIgnoreCase)))
+					{
+						continue;
+					}
+
+					_pinnedCommands.Add(commandName);
+				}
+			}
+		}
+		catch (IOException) { ShowOperation("Pinned commands", "Saved pins could not be loaded. You can still browse and run commands.", InfoBarSeverity.Warning); }
+		catch (UnauthorizedAccessException) { ShowOperation("Pinned commands", "Saved pins are unavailable for this user.", InfoBarSeverity.Warning); }
+
+		while (_pinnedCommands.Count > MaxPinnedCommands)
+		{
+			_pinnedCommands.RemoveAt(_pinnedCommands.Count - 1);
+		}
+
+		UpdatePinnedCommands();
+	}
+
+	private void PersistPinnedCommands()
+	{
+		try
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(PinnedCommandsPath)!);
+			var temporary = PinnedCommandsPath + ".tmp";
+			File.WriteAllText(temporary, string.Join('\n', _pinnedCommands));
+			File.Move(temporary, PinnedCommandsPath, overwrite: true);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			ShowOperation("Pinned commands", "Pins are available for this session, but could not be saved.", InfoBarSeverity.Warning);
+		}
+	}
+
+	private static string PinnedCommandsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+		"SuperpowerShell", "ui", "pinned-commands.txt");
+
+	private void UpdateFilterClearVisibility()
+	{
+		var categoryActive = !string.Equals(_selectedCategoryFilter, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase);
+		var queryActive = !string.IsNullOrWhiteSpace(SearchBox.Text);
+		var hasActiveFilter = categoryActive || queryActive;
+		ClearFiltersButton.Visibility = hasActiveFilter ? Visibility.Visible : Visibility.Collapsed;
+	}
+
+	private void UpdateFavoriteCommandButtonState()
+	{
+		if (FavoriteCommandText is null || FavoriteCommandButton is null)
+		{
+			return;
+		}
+
+		var isCommandSelected = _selectedCommand is not null;
+		FavoriteCommandButton.IsEnabled = isCommandSelected;
+		var isPinned = isCommandSelected && IsPinnedCommand(_selectedCommand!.Name);
+		FavoriteCommandText.Text = isPinned ? "Pinned" : "Pin";
+	}
+
+	private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
+	{
+		if (_isBusy) return;
+		if (IsControlKeyDown() && e.Key == VirtualKey.F)
+		{
+			SearchBox.Focus(FocusState.Keyboard);
+			e.Handled = true;
+			return;
+		}
+
+		if (IsControlKeyDown() && e.Key == VirtualKey.R)
+		{
+			if (RunButton.IsEnabled)
+			{
+				RunButton_Click(this, new RoutedEventArgs());
+			}
+			else
+			{
+				ShowOperation("Run", "Run is not available for current selection.", InfoBarSeverity.Warning);
+			}
+
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == VirtualKey.F5)
+		{
+			_ = RefreshCatalogAsync();
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == VirtualKey.Escape)
+		{
+			if (!string.IsNullOrWhiteSpace(SearchBox.Text) ||
+				!string.Equals(_selectedCategoryFilter, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase))
+			{
+				ClearFilters();
+				e.Handled = true;
+			}
+		}
+
+		if (IsControlKeyDown() && e.Key == VirtualKey.P)
+		{
+			FavoriteCommandButton_Click(this, new RoutedEventArgs());
+			e.Handled = true;
+			return;
+		}
+	}
+
+	private static bool IsControlKeyDown()
+	{
+		return InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+			.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+	}
+
+	private void ClearFiltersButton_Click(object sender, RoutedEventArgs e)
+	{
+		ClearFilters();
+	}
+
+	private void SortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (SortCombo.SelectedItem is not ComboBoxItem selectedSort ||
+			selectedSort.Tag is not string mode)
+		{
+			return;
+		}
+
+		_sortMode = string.Equals(mode, "Category", StringComparison.OrdinalIgnoreCase)
+			? CommandSortMode.Category
+			: CommandSortMode.Name;
+		ApplyFilter();
+	}
+
+	private void ClearFilters()
+	{
+		SearchBox.Text = string.Empty;
+		SetSelectedCategory(AllCategoriesFilter);
+		UpdateFilterClearVisibility();
+		SearchBox.Focus(FocusState.Programmatic);
+	}
+
+	private void ClearPinnedButton_Click(object sender, RoutedEventArgs e)
+	{
+		_pinnedCommands.Clear();
+		PersistPinnedCommands();
+		UpdatePinnedCommands();
+		UpdateFavoriteCommandButtonState();
+	}
+
+	private void MainWindow_Closed(object sender, WindowEventArgs args)
+	{
+		_clockTimer.Stop();
+		_runCancellationTokenSource?.Cancel();
+	}
+
+	private void CommandList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (_buildingParameterForm) return;
+		var selected = CommandList.SelectedItem as SpsCommand;
+		if (selected is null)
+		{
+			_selectedCommand = null;
+			CommandNameText.Text = "Select a command...";
+			CommandSynopsisText.Text = string.Empty;
+			CommandPathText.Text = string.Empty;
+			ParametersPanel.Children.Clear();
+			_parameterInputs.Clear();
+			_commandPreview = string.Empty;
+			CommandPreviewText.Text = "Select a command to configure it.";
+			CopyPreviewButton.IsEnabled = false;
+			UpdateRunButtonState();
+			UpdateFavoriteCommandButtonState();
+			return;
+		}
+
+		_selectedCommand = selected;
+		CommandNameText.Text = $"{selected.Category}/{selected.Name}";
+		CommandSynopsisText.Text = selected.Synopsis;
+		CommandPathText.Text = selected.RelativePath;
+
+		_buildingParameterForm = true;
+		ParametersPanel.Children.Clear();
+		_parameterInputs.Clear();
+		RawArgsTextBox.Text = string.Empty;
+		WhatIfCheckBox.IsChecked = false;
+		WhatIfCheckBox.Visibility = selected.SupportsShouldProcess ? Visibility.Visible : Visibility.Collapsed;
+		if (selected.Parameters.Count == 0)
+		{
+			ParametersPanel.Children.Add(new TextBlock
+			{
+				Text = "This command has no declared parameters. Add advanced arguments only when the command documentation calls for them.",
+				TextWrapping = TextWrapping.Wrap,
+				Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+			});
+		}
+		else
+		{
+			var descriptors = selected.Parameters.Distinct(StringComparer.OrdinalIgnoreCase)
+				.Select(name => selected.ParameterDetails.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+					?? new SpsParameter { Name = name, TypeName = "string" })
+				.OrderByDescending(p => p.IsMandatory).ThenBy(p => p.Name);
+			foreach (var parameter in descriptors)
+			{
+				AddParameterInput(parameter);
+			}
+		}
+
+		_buildingParameterForm = false;
+		ValidateInputs();
+		WorkbenchTabs.SelectedItem = ConfigureTab;
+		UpdateFavoriteCommandButtonState();
+		ShowOperation("Ready", $"Loaded command {selected.Name} from {selected.Category}.", InfoBarSeverity.Informational);
+	}
+
+	/// <summary>Builds native controls from static metadata without filling in or evaluating defaults.</summary>
+	private void AddParameterInput(SpsParameter parameter)
+	{
+		var section = new StackPanel { Spacing = 4 };
+		var label = $"-{parameter.Name} · {parameter.TypeName}{(parameter.IsMandatory ? " · required" : string.Empty)}";
+		Control input;
+		if (parameter.IsSwitch || parameter.TypeName.Equals("bool", StringComparison.OrdinalIgnoreCase)
+			|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase) || parameter.ValidateSet.Count > 0)
+		{
+			var choices = new ComboBox { Header = label, HorizontalAlignment = HorizontalAlignment.Stretch };
+			choices.Items.Add(new ComboBoxItem { Content = "Use command default", Tag = null });
+			var values = parameter.IsSwitch || parameter.TypeName.Equals("bool", StringComparison.OrdinalIgnoreCase)
+				|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase)
+				? new[] { "true", "false" } : parameter.ValidateSet.ToArray();
+			foreach (var value in values) choices.Items.Add(new ComboBoxItem { Content = value, Tag = value });
+			choices.SelectedIndex = 0;
+			choices.SelectionChanged += (_, _) => ValidateInputs();
+			input = choices;
+		}
+		else
+		{
+			var text = new TextBox
+			{
+				Header = label,
+				PlaceholderText = parameter.IsMandatory ? "Enter a required value" : "Leave empty to use command default",
+				Style = (Style)Application.Current.Resources["ParameterInputStyle"]
+			};
+			text.TextChanged += (_, _) => ValidateInputs();
+			input = text;
+		}
+		AutomationProperties.SetName(input, $"{parameter.Name} parameter value");
+		AutomationProperties.SetHelpText(input, parameter.Description);
+		_parameterInputs[parameter.Name] = input;
+		section.Children.Add(input);
+		if (!string.IsNullOrWhiteSpace(parameter.Description))
+		{
+			section.Children.Add(new TextBlock { Text = parameter.Description, TextWrapping = TextWrapping.Wrap,
+				Style = (Style)Application.Current.Resources["CaptionTextStyle"] });
+		}
+		if (!string.IsNullOrWhiteSpace(parameter.DefaultValue))
+		{
+			section.Children.Add(new TextBlock { Text = $"Default expression: {parameter.DefaultValue}", TextWrapping = TextWrapping.Wrap,
+				Style = (Style)Application.Current.Resources["CaptionTextStyle"] });
+		}
+		ParametersPanel.Children.Add(section);
+	}
+
+	/// <summary>Omission is distinct from a literal false value; text is forwarded without trimming.</summary>
+	private Dictionary<string, string> ReadParameterValues()
+	{
+		var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var pair in _parameterInputs)
+		{
+			if (pair.Value is TextBox text && text.Text.Length > 0) values[pair.Key] = text.Text;
+			else if (pair.Value is ComboBox choice && choice.SelectedItem is ComboBoxItem { Tag: string value }) values[pair.Key] = value;
+		}
+		if (_selectedCommand?.SupportsShouldProcess == true && WhatIfCheckBox.IsChecked == true) values["WhatIf"] = "true";
+		return values;
+	}
+
+	private IReadOnlyList<string> ReadAdvancedArguments()
+	{
+		return CommandArgumentParser.Parse(RawArgsTextBox.Text);
+	}
+
+	private void FavoriteCommandButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (_selectedCommand is null)
+		{
+			ShowOperation("Pin command", "Select a command before pinning.", InfoBarSeverity.Warning);
+			return;
+		}
+
+		TogglePinnedCommand(_selectedCommand.Name);
+	}
+
+	private void OpenCommandPathButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (_selectedCommand is null || string.IsNullOrWhiteSpace(_selectedCommand.RelativePath))
+		{
+			ShowOperation("Open path", "No selected command path available.", InfoBarSeverity.Warning);
+			return;
+		}
+
+		string normalizedPath;
+		try
+		{
+			normalizedPath = _bridge.GetCommandPath(_selectedCommand);
+		}
+		catch (Exception ex)
+		{
+			ShowOperation("Open path", $"Unable to open path: {ex.Message}", InfoBarSeverity.Warning);
+			return;
+		}
+
+		if (Directory.Exists(normalizedPath))
+		{
+			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+			{
+				FileName = normalizedPath,
+				UseShellExecute = true
+			});
+
+			ShowOperation("Open path", $"Opened command path: {normalizedPath}", InfoBarSeverity.Informational);
+			return;
+		}
+
+		if (File.Exists(normalizedPath))
+		{
+			var parentDirectory = Path.GetDirectoryName(normalizedPath);
+			if (!string.IsNullOrWhiteSpace(parentDirectory) && Directory.Exists(parentDirectory))
+			{
+				var explorerArg = $"/select,\"{normalizedPath}\"";
+				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+				{
+					FileName = "explorer.exe",
+					Arguments = explorerArg,
+					UseShellExecute = true
+				});
+				ShowOperation("Open path", $"Opened command file: {normalizedPath}", InfoBarSeverity.Informational);
+				return;
+			}
+		}
+
+		ShowOperation("Open path", $"Command path is unavailable: {normalizedPath}", InfoBarSeverity.Warning);
+	}
+
+	private void CommandList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+	{
+		if (_selectedCommand is not null)
+		{
+			WorkbenchTabs.SelectedItem = ConfigureTab;
+			ShowOperation("Configure", "Review the parameters and command preview, then choose Run or press Ctrl+R.");
+		}
+	}
+
+	private async void RunButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (_selectedCommand is null || _isBusy)
+		{
+			return;
+		}
+
+		if (!ValidateInputs())
+		{
+			ShowOperation("Check arguments", RawArgsValidationText.Text, InfoBarSeverity.Error);
+			RawArgsTextBox.Focus(FocusState.Programmatic);
+			return;
+		}
+
+		// Freeze identity and arguments before the first await so history always describes this run.
+		var command = _selectedCommand;
+		var parameterValues = ReadParameterValues();
+		var rawArgs = ReadAdvancedArguments();
+		var preview = _commandPreview;
+		var rawText = RawArgsTextBox.Text;
+		var useWhatIf = WhatIfCheckBox.IsChecked == true;
+		var startedAt = DateTimeOffset.UtcNow;
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		_runCancellationTokenSource?.Dispose();
+		_runCancellationTokenSource = new CancellationTokenSource();
+		var cancellationToken = _runCancellationTokenSource.Token;
+		_displayedRun = null;
+		SetBusyState(true, $"Running {command.Name}...");
+		InvocationText.Text = preview;
+		OutputTextBox.Text = "Running...";
+		ErrorTextBox.Text = string.Empty;
+		ExitCodeText.Text = "Exit code: running";
+		WorkbenchTabs.SelectedItem = ResultsTab;
+
+		try
+		{
+			var runResult = await _bridge.RunToolAsync(command, parameterValues, rawArgs, cancellationToken);
+			_monitoring.AddBreadcrumb(
+				"sps.command",
+				"SPS command completed.",
+				runResult.ExitCode == 0 ? MonitoringLevel.Information : MonitoringLevel.Warning,
+				new Dictionary<string, string?>
+				{
+					["command"] = command.Name,
+					["exit_code"] = runResult.ExitCode.ToString()
+				});
+			InvocationText.Text = preview;
+			OutputTextBox.Text = string.IsNullOrWhiteSpace(runResult.Output) ? "(no output)" : runResult.Output;
+			ErrorTextBox.Text = runResult.Error;
+			ExitCodeText.Text = $"Exit code: {runResult.ExitCode}";
+			_displayedRun = new SpsRunHistoryItem
+			{
+				Timestamp = startedAt,
+				Invocation = preview,
+				Command = command.Name,
+				ParameterValues = parameterValues,
+				RawArguments = rawText,
+				UseWhatIf = useWhatIf,
+				DurationSeconds = timer.Elapsed.TotalSeconds,
+				Output = string.IsNullOrWhiteSpace(runResult.Output) ? "(no output)" : runResult.Output,
+				Error = runResult.Error,
+				ExitCode = runResult.ExitCode
+			};
+			AddHistory(_displayedRun);
+			AddRecentCommand(command.Name);
+
+			var suffix = runResult.ExitCode == 0 ? "Completed successfully." : "Completed with errors.";
+			ShowOperation("Run finished", suffix, runResult.ExitCode == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+		}
+		catch (OperationCanceledException)
+		{
+			_monitoring.AddBreadcrumb(
+				"sps.command",
+				"SPS command cancelled by the operator.",
+				MonitoringLevel.Warning,
+				new Dictionary<string, string?> { ["command"] = command.Name });
+			OutputTextBox.Text = "(cancelled)";
+			ExitCodeText.Text = "Exit code: cancelled";
+			_displayedRun = null;
+			ShowOperation("Cancelled", "Run was cancelled by user.", InfoBarSeverity.Warning);
+		}
+		catch (Exception ex)
+		{
+			_monitoring.CaptureException(
+				ex,
+				"command.run",
+				properties: new Dictionary<string, string?> { ["command"] = command.Name });
+			ErrorTextBox.Text = ex.ToString();
+			ExitCodeText.Text = "Exit code: failed to launch";
+			_displayedRun = null;
+			ShowOperation("Run failed", ex.Message, InfoBarSeverity.Error);
+		}
+		finally
+		{
+			_runCancellationTokenSource?.Dispose();
+			_runCancellationTokenSource = null;
+			SetBusyState(false);
+		}
+	}
+
+	private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+	{
+		await RefreshCatalogAsync();
+	}
+
+	private void RawArgsTextBox_TextChanged(object sender, TextChangedEventArgs e)
+	{
+		ValidateInputs();
+	}
+
+	private bool ValidateInputs()
+	{
+		if (_buildingParameterForm || RawArgsTextBox is null || CommandPreviewText is null
+			|| CopyPreviewButton is null || RawArgsValidationText is null) return false;
+		try
+		{
+			var arguments = ReadAdvancedArguments();
+			_commandPreview = _selectedCommand is null ? string.Empty
+				: CommandInvocationBuilder.FormatPowerShell(CommandInvocationBuilder.Build(_selectedCommand, ReadParameterValues(), arguments));
+			CommandPreviewText.Text = _commandPreview.Length == 0 ? "Select a command to configure it." : _commandPreview;
+			_inputsAreValid = true;
+			RawArgsValidationText.Text = string.Empty;
+			RawArgsValidationText.Visibility = Visibility.Collapsed;
+		}
+		catch (InvalidOperationException ex)
+		{
+			_inputsAreValid = false;
+			RawArgsValidationText.Text = $"Arguments are not valid: {ex.Message}";
+			RawArgsValidationText.Visibility = Visibility.Visible;
+			_commandPreview = string.Empty;
+			CommandPreviewText.Text = "Complete the required fields and correct the arguments to preview this command.";
+		}
+
+		CopyPreviewButton.IsEnabled = _inputsAreValid && _selectedCommand is not null;
+		UpdateRunButtonState();
+		return _inputsAreValid;
+	}
+
+	private void UpdateRunButtonState()
+	{
+		RunButton.IsEnabled = !_isBusy && _inputsAreValid && _selectedCommand is not null;
+	}
+
+	private void AddHistory(SpsRunHistoryItem entry)
+	{
+		_history.Insert(0, entry);
+		while (_history.Count > MaxHistoryItems)
+		{
+			_history.RemoveAt(_history.Count - 1);
+		}
+
+		HistoryList.ItemsSource = null;
+		HistoryList.ItemsSource = _history;
+		// A newly completed run owns the result surface, even if an older history entry was selected.
+		HistoryList.SelectedItem = entry;
+	}
+
+	private void SetBusyState(bool isBusy, string? statusMessage = null)
+	{
+		_isBusy = isBusy;
+		BusyRing.IsActive = isBusy;
+		UpdateRunButtonState();
+		RefreshButton.IsEnabled = !isBusy;
+		CancelButton.IsEnabled = isBusy && _runCancellationTokenSource is not null;
+		CancelRunButton.IsEnabled = CancelButton.IsEnabled;
+		CommandList.IsEnabled = !isBusy;
+		SearchBox.IsEnabled = !isBusy;
+		CategoryCombo.IsEnabled = !isBusy;
+		ClearFiltersButton.IsEnabled = !isBusy;
+		QuickAccessExpander.IsEnabled = !isBusy;
+		foreach (var control in _parameterInputs.Values) control.IsEnabled = !isBusy;
+		RawArgsTextBox.IsEnabled = !isBusy;
+		WhatIfCheckBox.IsEnabled = !isBusy;
+		HistoryList.IsEnabled = !isBusy;
+		RestoreHistoryButton.IsEnabled = !isBusy && HistoryList.SelectedItem is SpsRunHistoryItem;
+		SaveResultsButton.IsEnabled = !isBusy && _displayedRun is not null;
+		ClearOutputButton.IsEnabled = !isBusy;
+		UpdateProfileState(isBusy ? "Working" : "Ready");
+
+		if (!string.IsNullOrWhiteSpace(statusMessage))
+		{
+			StatusText.Text = statusMessage;
+		}
+	}
+
+	private void ShowOperation(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+	{
+		OperationInfoBar.IsOpen = true;
+		OperationInfoBar.Title = title;
+		OperationInfoBar.Message = message;
+		OperationInfoBar.Severity = severity;
+	}
+
+	private void OpenLogFolderButton_Click(object sender, RoutedEventArgs e)
+	{
+		try
+		{
+			var logDirectory = Path.GetDirectoryName(_bridge.DebugLogPath);
+			if (string.IsNullOrWhiteSpace(logDirectory))
+			{
+				throw new InvalidOperationException("Debug log directory is unavailable.");
+			}
+
+			if (!Directory.Exists(logDirectory))
+			{
+				Directory.CreateDirectory(logDirectory);
+			}
+
+			System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+			{
+				FileName = "explorer.exe",
+				Arguments = $"\"{logDirectory}\"",
+				UseShellExecute = true
+			});
+
+			ShowOperation("Log folder", $"Opened debug folder: {logDirectory}", InfoBarSeverity.Informational);
+		}
+		catch (Exception ex)
+		{
+			_monitoring.CaptureException(ex, "log-folder.open", MonitoringLevel.Warning);
+			ShowOperation("Log folder", ex.Message, InfoBarSeverity.Error);
+		}
+	}
+
+	private void CopyInvocationButton_Click(object sender, RoutedEventArgs e)
+	{
+		var invocation = _displayedRun?.Invocation;
+		if (string.IsNullOrWhiteSpace(invocation))
+		{
+			ShowOperation("Copy", "No invocation text available.", InfoBarSeverity.Warning);
+			return;
+		}
+
+		var data = new DataPackage();
+		data.SetText(invocation);
+		Clipboard.SetContent(data);
+		Clipboard.Flush();
+		ShowOperation("Copy", "Invocation copied to clipboard.", InfoBarSeverity.Success);
+	}
+
+	private void CopyOutputButton_Click(object sender, RoutedEventArgs e)
+	{
+		var output = OutputTextBox.Text;
+		if (string.IsNullOrWhiteSpace(output))
+		{
+			ShowOperation("Copy", "There is no command output to copy.", InfoBarSeverity.Warning);
+			return;
+		}
+
+		var data = new DataPackage();
+		data.SetText(output);
+		Clipboard.SetContent(data);
+		Clipboard.Flush();
+		ShowOperation("Copy", "Command output copied to clipboard.", InfoBarSeverity.Success);
+	}
+
+	private void CancelButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (_runCancellationTokenSource is null || _runCancellationTokenSource.IsCancellationRequested)
+		{
+			ShowOperation("Cancel", "No active run to cancel.", InfoBarSeverity.Informational);
+			return;
+		}
+
+		_runCancellationTokenSource.Cancel();
+		CancelButton.IsEnabled = false;
+		CancelRunButton.IsEnabled = false;
+		ShowOperation("Cancel", "Run cancellation requested.", InfoBarSeverity.Warning);
+	}
+
+	private void ClearOutputButton_Click(object sender, RoutedEventArgs e)
+	{
+		_displayedRun = null;
+		SaveResultsButton.IsEnabled = false;
+		OutputTextBox.Text = string.Empty;
+		ErrorTextBox.Text = string.Empty;
+		ExitCodeText.Text = "Exit code: not run";
+		InvocationText.Text = "No command has been run.";
+		ShowOperation("Cleared", "Output and error output cleared.", InfoBarSeverity.Informational);
+	}
+
+	private async void RefreshLogButton_Click(object sender, RoutedEventArgs e)
+	{
+		await RefreshLogTailAsync();
+	}
+
+	private void HistoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	{
+		if (HistoryList.SelectedItem is not SpsRunHistoryItem selectedHistory)
+		{
+			return;
+		}
+
+		OutputTextBox.Text = selectedHistory.Output;
+		_displayedRun = selectedHistory;
+		RestoreHistoryButton.IsEnabled = !_isBusy;
+		SaveResultsButton.IsEnabled = !_isBusy;
+		ErrorTextBox.Text = selectedHistory.Error;
+		ExitCodeText.Text = $"Exit code: {selectedHistory.ExitCode}";
+		InvocationText.Text = selectedHistory.Invocation;
+		WorkbenchTabs.SelectedItem = ResultsTab;
+	}
+
+	private void WhatIfCheckBox_Changed(object sender, RoutedEventArgs e) => ValidateInputs();
+
+	private void CopyPreviewButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (!ValidateInputs() || string.IsNullOrEmpty(_commandPreview)) return;
+		var data = new DataPackage();
+		data.SetText(_commandPreview);
+		Clipboard.SetContent(data);
+		Clipboard.Flush();
+		ShowOperation("Copied", "PowerShell command copied. Run it from a shell where sps is available.", InfoBarSeverity.Success);
+	}
+
+	/// <summary>Restores a completed run for review without dispatching it again.</summary>
+	private void RestoreHistoryButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (_isBusy || HistoryList.SelectedItem is not SpsRunHistoryItem entry) return;
+		ClearFilters();
+		var command = _allCommands.FirstOrDefault(c => c.Name.Equals(entry.Command, StringComparison.OrdinalIgnoreCase));
+		if (command is null) { ShowOperation("Unavailable", "This command is no longer in the catalog.", InfoBarSeverity.Warning); return; }
+		CommandList.SelectedItem = command;
+		// Rebuild even when the history entry targets the already selected command.
+		CommandList_SelectionChanged(CommandList, null!);
+		_buildingParameterForm = true;
+		foreach (var pair in entry.ParameterValues)
+		{
+			if (!_parameterInputs.TryGetValue(pair.Key, out var control)) continue;
+			if (control is TextBox text) text.Text = pair.Value;
+			else if (control is ComboBox choice) choice.SelectedItem = choice.Items.OfType<ComboBoxItem>()
+				.FirstOrDefault(item => string.Equals(item.Tag as string, pair.Value, StringComparison.OrdinalIgnoreCase));
+		}
+		RawArgsTextBox.Text = entry.RawArguments;
+		WhatIfCheckBox.IsChecked = command.SupportsShouldProcess && entry.UseWhatIf;
+		_buildingParameterForm = false;
+		ValidateInputs();
+		WorkbenchTabs.SelectedItem = ConfigureTab;
+		ShowOperation("Configuration restored", "Review the current command preview before running again.");
+	}
+
+	/// <summary>Exports the displayed completed result only after an operator chooses a destination.</summary>
+	private async void SaveResultsButton_Click(object sender, RoutedEventArgs e)
+	{
+		var result = _displayedRun;
+		if (result is null || _isBusy) return;
+		try
+		{
+			var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = $"{result.Command}-{result.Timestamp:yyyyMMdd-HHmmss}" };
+			picker.FileTypeChoices.Add("JSON result", new List<string> { ".json" });
+			WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+			var file = await picker.PickSaveFileAsync();
+			if (file is null) return;
+			var json = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+			await FileIO.WriteTextAsync(file, json);
+			ShowOperation("Results saved", $"Saved {result.Command} results to {file.Name}.", InfoBarSeverity.Success);
+		}
+		catch (Exception ex) { ShowOperation("Export failed", ex.Message, InfoBarSeverity.Error); }
+	}
+
+	private async Task RefreshLogTailAsync()
+	{
+		try
+		{
+			var lines = await _bridge.GetDebugTailAsync(200);
+			DebugLogTailTextBox.Text = lines.Count == 0
+				? "(no debug log entries yet)"
+				: string.Join(Environment.NewLine, lines);
+			ShowOperation("Debug log", "Loaded debug log tail.", InfoBarSeverity.Informational);
+		}
+		catch (Exception ex)
+		{
+			DebugLogTailTextBox.Text = "(failed to load debug log)";
+			_monitoring.CaptureException(ex, "log-tail.refresh", MonitoringLevel.Warning);
+			ShowOperation("Debug log", ex.Message, InfoBarSeverity.Warning);
+		}
+	}
+
+	private enum CommandSortMode
+	{
+		Name,
+		Category
+	}
+}
+
+public sealed class SpsRunHistoryItem
+{
+	public DateTimeOffset Timestamp { get; init; }
+
+	public string Invocation { get; init; } = string.Empty;
+
+	public string Command { get; init; } = string.Empty;
+
+	public int ExitCode { get; init; }
+
+	public Dictionary<string, string> ParameterValues { get; init; } = new();
+
+	public string RawArguments { get; init; } = string.Empty;
+
+	public bool UseWhatIf { get; init; }
+
+	public double DurationSeconds { get; init; }
+
+	public string Output { get; init; } = string.Empty;
+
+	public string Error { get; init; } = string.Empty;
+
+	public string TimestampDisplay => Timestamp.ToString("HH:mm:ss");
+
+	public string Display => $"[{ExitCode}] {Command} · {DurationSeconds:F1}s";
+}

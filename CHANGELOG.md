@@ -1,0 +1,63 @@
+# Changelog
+
+Notable changes to Superpower Shell are documented here. Versions follow semantic versioning.
+
+## Unreleased
+
+### Added
+
+- A passive website PHP-usage scanner with per-URL evidence, confidence levels, CSV/JSON reports, and a loopback-only behavioural test.
+- Guided WinUI parameter forms with static type, required-field, allowed-value, help, and default-expression metadata.
+- Copyable PowerShell command previews and a WhatIf option for commands declaring ShouldProcess support.
+- Configuration restoration from completed run history and native JSON result export.
+- A command-workbench guide and prioritized product roadmap.
+
+### Fixed
+
+- Preserved literal Boolean-looking text, explicit empty arguments, and trailing-backslash Windows paths through command dispatch.
+- Enabled cancellation before entering the busy state and preserved original command identity across asynchronous completion.
+- Preserved exact tool exit codes through the module, CLI wrapper, and desktop process bridge.
+- Made advanced arguments editable and cleared stale arguments when changing commands.
+- Kept CLI discovery JSON free of terminal banners and resolved source locations against the actual toolkit.
+- Reduced browser crowding, adopted native theme colors, and made double-click open configuration.
+- Corrected scalar XAML spacing values that could compile but fail when the native window loaded.
+- Repaired performance-tool runtime initialization, package-aware output defaults, and baseline test-suite contracts.
+
+## 1.2.0 - 2026-08-20
+
+### Added
+
+- A Windows x64 standalone-tools ZIP with 113 EXE entrypoints, one pinned portable PowerShell 7.6.5 runtime, catalog integrity validation, Local AppData output defaults, and launcher diagnostics.
+- A deterministic native-launcher builder with offline runtime input, release signing gates, RFC 3161 timestamping, and package provenance metadata.
+- Package-aware command/output resolvers and emitted PowerShell wrappers for standalone command aliases.
+- A reusable .NET monitoring library with asynchronous local logging, opt-in Sentry delivery, privacy-safe breadcrumbs, lifecycle exception capture, and behavioral tests.
+- A reusable Windows peripheral module with PnP, driver, service, and event diagnostics plus guarded exact-device reset, enable, hardware-rescan, and HID-service repair commands.
+
+### Changed
+
+- WinUI diagnostics now use injected monitoring contracts and preserve command arguments, stdout, and stderr outside remote telemetry.
+- The WinUI build helper and solution use the intended x64 target for reliable command-line builds.
+- All SPS-discoverable Windows scripts establish strict, terminating startup behavior before loading the shared runtime and resolve omitted outputs after runtime initialization.
+
+### Removed
+
+- The ad hoc PowerShell Pro Tools package definition and committed Bluetooth reset EXE.
+
+## 1.1.0 - 2026-08-03
+
+### Added
+
+- Task-backed CLI progress with determinate and indeterminate states, completion, and failure rendering.
+- `sps status`, update checks, and installer-managed uninstall workflows.
+- A repository-level `VERSION` source of truth and release consistency validation.
+- Versioned Windows CLI, WinUI 3, and Linux packages with SHA-256 checksums.
+
+### Changed
+
+- Separated the script-installable Windows CLI package from the self-contained WinUI 3 application package.
+- Updated installer, packaging, CLI, progress, and release documentation for version 1.1.0.
+- Derived installed module test paths from the manifest version instead of hardcoding a release directory.
+
+### Removed
+
+- Temporary top-level spinner probe scripts that were superseded by automated progress tests.

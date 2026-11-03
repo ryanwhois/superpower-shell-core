@@ -1,0 +1,99 @@
+name: Run CI Smoke Suite
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - 'linux/**'
+      - 'script-style/**'
+      - 'tests/**'
+      - '.github/scripts/**'
+      - '.github/workflows/**'
+      - 'VERSION'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and Syntax Check
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Write-Host "Installing PSScriptAnalyzer..." -ForegroundColor Cyan
+          Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Repository PSGallery -Force -Scope CurrentUser
+          Write-Host "✓ PSScriptAnalyzer installed successfully" -ForegroundColor Green
+
+      - name: Scan for reserved variable shadowing
+        shell: pwsh
+        run: |
+          Write-Host "Scanning for reserved variable issues..." -ForegroundColor Cyan
+          & .github/scripts/scan-reserved-vars.ps1 -Path . -ExitOnError
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "❌ Reserved variable scan failed" -ForegroundColor Red
+            exit 1
+          }
+          Write-Host "✓ Reserved variable scan passed" -ForegroundColor Green
+
+      - name: Run PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Write-Host "Running PSScriptAnalyzer..." -ForegroundColor Cyan
+          $settingsPath = Join-Path $PWD "script-style/PSScriptAnalyzerSettings.psd1"
+          $results = @()
+          $scripts = Get-ChildItem -Path . -Filter "*.ps1" -Recurse -File -Exclude @("*.git*") | Where-Object { $_.DirectoryName -notlike "*\.git*" }
+
+          foreach ($script in $scripts) {
+            $findings = Invoke-ScriptAnalyzer -Path $script.FullName -Settings $settingsPath
+            if ($findings) {
+              $results += $findings
+              Write-Host "Issues in $($script.FullName):" -ForegroundColor Yellow
+              $findings | ForEach-Object {
+                Write-Host "  [$($_.Severity)] Line $($_.Line): $($_.Message)" -ForegroundColor $(if ($_.Severity -eq 'Error') { 'Red' } else { 'Yellow' })
+              }
+            }
+          }
+
+          if ($results.Count -gt 0) {
+            Write-Host "`n❌ PSScriptAnalyzer found $($results.Count) issue(s)" -ForegroundColor Red
+            # Only fail on errors, not warnings
+            $errors = $results | Where-Object { $_.Severity -eq 'Error' }
+            if ($errors.Count -gt 0) {
+              exit 1
+            }
+          } else {
+            Write-Host "✓ PSScriptAnalyzer passed - no issues found" -ForegroundColor Green
+          }
+
+  run-ci-smoke-suite:
+    name: Execute CI Smoke Suite
+    runs-on: windows-latest
+    needs: lint
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Run lightweight CI smoke suite
+        shell: pwsh
+        run: |
+          Write-Host "Running CI smoke suite..."
+          & ./tests/test-ci-smoke.ps1
+
+      - name: Test summary
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "`n========================================" -ForegroundColor Cyan
+          Write-Host "CI Smoke Suite Execution Complete" -ForegroundColor Green
+          Write-Host "========================================`n" -ForegroundColor Cyan

@@ -1,0 +1,290 @@
+name: Build Superpower Shell Windows Release Artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: superpower-shell-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    if: github.ref == 'refs/heads/main'
+    name: Build CLI, standalone tools, and WinUI packages
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 8.0.424
+
+      - name: Read and validate version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -LiteralPath ./VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+              throw "VERSION must contain a three-part semantic version; found '$version'."
+          }
+          $module = Import-PowerShellDataFile ./windows/cli/SuperpowerShell/SuperpowerShell.psd1
+          if ([string]$module.ModuleVersion -ne $version) {
+              throw "VERSION ($version) does not match the module version ($($module.ModuleVersion))."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Run SPS smoke tests
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -File ./tests/test-ci-smoke.ps1
+
+      - name: Test reusable monitoring library
+        shell: pwsh
+        working-directory: windows/ui/winui3
+        run: dotnet test ./SuperpowerShell.Monitoring.Tests/SuperpowerShell.Monitoring.Tests.csproj --configuration Release
+
+      - name: Import release code-signing certificate
+        id: signing
+        shell: pwsh
+        env:
+          SPS_CODE_SIGNING_PFX_BASE64: ${{ secrets.SPS_CODE_SIGNING_PFX_BASE64 }}
+          SPS_CODE_SIGNING_PFX_PASSWORD: ${{ secrets.SPS_CODE_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:SPS_CODE_SIGNING_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:SPS_CODE_SIGNING_PFX_PASSWORD)) {
+              throw 'SPS_CODE_SIGNING_PFX_BASE64 and SPS_CODE_SIGNING_PFX_PASSWORD are required for main-branch Windows releases.'
+          }
+          $before = @(Get-ChildItem Cert:\CurrentUser\My | ForEach-Object Thumbprint)
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'sps-code-signing.pfx'
+          $base64 = $env:SPS_CODE_SIGNING_PFX_BASE64 -replace '\s', ''
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($base64))
+          try {
+              $password = ConvertTo-SecureString $env:SPS_CODE_SIGNING_PFX_PASSWORD -AsPlainText -Force
+              $imported = @(Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+              $added = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object Thumbprint -NotIn $before | ForEach-Object Thumbprint)
+              "imported_thumbprints=$($added -join ',')" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+              "pfx_path=$pfxPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+              $certificate = $imported | Where-Object {
+                  $_.HasPrivateKey -and @($_.EnhancedKeyUsageList | Where-Object ObjectId -EQ '1.3.6.1.5.5.7.3.3').Count -gt 0
+              } | Select-Object -First 1
+              if (-not $certificate) {
+                  throw 'The imported PFX does not contain a private-key Code Signing certificate.'
+              }
+              "thumbprint=$($certificate.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+          catch {
+              Get-ChildItem Cert:\CurrentUser\My | Where-Object Thumbprint -NotIn $before | Remove-Item -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+              throw
+          }
+
+      - name: Build standalone CLI package
+        shell: pwsh
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pwsh -NoLogo -NoProfile -File ./windows/cli/build-windows-cli-package.ps1 `
+              -Version $env:SPS_VERSION `
+              -OutputDirectory "./output/release/$env:SPS_VERSION/windows"
+
+      - name: Build signed standalone tools package
+        shell: pwsh
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+          SPS_SIGNING_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: |
+          pwsh -NoLogo -NoProfile -File ./windows/cli/build-windows-standalone-tools.ps1 `
+              -Version $env:SPS_VERSION `
+              -OutputDirectory "./output/release/$env:SPS_VERSION/windows" `
+              -SigningCertificateThumbprint $env:SPS_SIGNING_THUMBPRINT `
+              -RequireSignature
+
+      - name: Validate standalone tools package
+        shell: pwsh
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $packageName = 'superpower-shell-tools-{0}-windows-x64.zip' -f $env:SPS_VERSION
+          pwsh -NoLogo -NoProfile -File ./tests/test-standalone-tools.ps1 `
+              -PackagePath (Join-Path "./output/release/$env:SPS_VERSION/windows" $packageName)
+
+      - name: Restore WinUI 3 project
+        shell: pwsh
+        working-directory: windows/ui/winui3
+        run: dotnet restore ./SuperpowerShell.UI/SuperpowerShell.UI.csproj
+
+      - name: Publish self-contained WinUI 3 application
+        shell: pwsh
+        working-directory: windows/ui/winui3
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseDirectory = Join-Path $env:GITHUB_WORKSPACE "output/release/$env:SPS_VERSION/windows"
+          $portableDirectory = Join-Path $releaseDirectory 'winui3-portable'
+          dotnet publish ./SuperpowerShell.UI/SuperpowerShell.UI.csproj `
+              --configuration Release `
+              --runtime win-x64 `
+              --self-contained true `
+              --no-restore `
+              --output $portableDirectory `
+              /p:WindowsPackageType=None `
+              /p:WindowsAppSDKSelfContained=true `
+              /p:SelfContained=true `
+              /p:ApplicationManifest=
+
+          $windowsDestination = Join-Path $portableDirectory 'windows'
+          New-Item -ItemType Directory -Path $windowsDestination -Force | Out-Null
+          Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'windows') -Force |
+              Where-Object Name -notin @('ui', 'purple', '_restricted_red') |
+              Copy-Item -Destination $windowsDestination -Recurse -Force
+          Remove-Item -LiteralPath (Join-Path $windowsDestination 'cli/build-windows-standalone-tools.ps1') -Force
+          Remove-Item -LiteralPath (Join-Path $windowsDestination 'cli/standalone-launcher') -Recurse -Force
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'script-style') -Destination $portableDirectory -Recurse -Force
+          foreach ($notice in @('VERSION', 'LICENSE', 'THIRD-PARTY-NOTICES.md')) {
+              Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $notice) -Destination $portableDirectory -Force
+          }
+          Set-Content -LiteralPath (Join-Path $portableDirectory '.sps-core-distribution') -Value 'Core-only distribution; source extensions are disabled.' -Encoding utf8
+
+          $zipName = 'superpower-shell-ui-{0}-windows-x64-portable.zip' -f $env:SPS_VERSION
+          $zipPath = Join-Path $releaseDirectory $zipName
+          Compress-Archive -Path (Join-Path $portableDirectory '*') -DestinationPath $zipPath -CompressionLevel Optimal
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+              $forbiddenEntries = @($archive.Entries | Where-Object FullName -match '^windows/(?:purple|_restricted_red)(?:/|$)')
+              if ($forbiddenEntries.Count -gt 0) {
+                  throw "Release archive contains excluded private paths: $($forbiddenEntries.FullName -join ', ')"
+              }
+          }
+          finally {
+              $archive.Dispose()
+          }
+          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  $zipName" | Set-Content -LiteralPath "$zipPath.sha256" -Encoding ascii
+
+      - name: Write build provenance
+        shell: pwsh
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseDirectory = Join-Path $env:GITHUB_WORKSPACE "output/release/$env:SPS_VERSION/windows"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $standaloneName = 'superpower-shell-tools-{0}-windows-x64.zip' -f $env:SPS_VERSION
+          $standaloneZip = Join-Path $releaseDirectory $standaloneName
+          $zip = [IO.Compression.ZipFile]::OpenRead($standaloneZip)
+          try {
+              $entry = $zip.GetEntry('standalone-tools-manifest.json')
+              if (-not $entry) { throw 'Standalone archive does not contain its internal manifest.' }
+              $reader = [IO.StreamReader]::new($entry.Open())
+              try { $standalone = $reader.ReadToEnd() | ConvertFrom-Json -Depth 20 } finally { $reader.Dispose() }
+          }
+          finally { $zip.Dispose() }
+          if (-not $standalone.releaseReady) { throw 'Unsigned standalone package cannot be published by the release workflow.' }
+
+          $artifacts = Get-ChildItem -LiteralPath $releaseDirectory -File |
+              Where-Object Extension -eq '.zip' |
+              Sort-Object Name |
+              ForEach-Object {
+                  $kind = if ($_.Name -like 'superpower-shell-cli-*') { 'windows-cli' }
+                      elseif ($_.Name -like 'superpower-shell-tools-*') { 'windows-standalone-tools' }
+                      elseif ($_.Name -like 'superpower-shell-ui-*') { 'windows-winui-portable' }
+                      else { 'unknown' }
+                  [ordered]@{
+                      file = $_.Name
+                      kind = $kind
+                      sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                      toolCount = if ($kind -eq 'windows-standalone-tools') { [int]$standalone.toolCount } else { $null }
+                      runtime = if ($kind -eq 'windows-standalone-tools') {
+                          [ordered]@{
+                              version = $standalone.runtimeVersion
+                              archiveUrl = $standalone.runtimeArchiveUrl
+                              archiveSha256 = $standalone.runtimeArchiveSha256
+                              executableSha256 = $standalone.runtimeExecutableSha256
+                          }
+                      } else { $null }
+                      signature = if ($kind -eq 'windows-standalone-tools') {
+                          [ordered]@{
+                              status = 'valid-timestamped'
+                              releaseReady = [bool]$standalone.releaseReady
+                              signerSubject = $standalone.signerSubject
+                              signerThumbprint = $standalone.signerThumbprint
+                          }
+                      } else { [ordered]@{ status = 'not-applicable'; releaseReady = $null } }
+                  }
+              }
+          $manifest = [ordered]@{
+              schemaVersion = 2
+              product = 'Superpower Shell'
+              version = $env:SPS_VERSION
+              repository = $env:GITHUB_REPOSITORY
+              commit = $env:GITHUB_SHA
+              workflow = [ordered]@{
+                  name = $env:GITHUB_WORKFLOW
+                  ref = $env:GITHUB_REF
+                  runId = $env:GITHUB_RUN_ID
+                  runNumber = $env:GITHUB_RUN_NUMBER
+                  attempt = $env:GITHUB_RUN_ATTEMPT
+              }
+              generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+              artifacts = @($artifacts)
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $releaseDirectory 'build-manifest.json') -Encoding utf8
+
+      - name: Upload Windows deliverables
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: superpower-shell-${{ steps.version.outputs.version }}-main-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            output/release/${{ steps.version.outputs.version }}/windows/*.zip
+            output/release/${{ steps.version.outputs.version }}/windows/*.sha256
+            output/release/${{ steps.version.outputs.version }}/windows/build-manifest.json
+
+      - name: Write workflow summary
+        shell: pwsh
+        env:
+          SPS_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $releaseDirectory = Join-Path $env:GITHUB_WORKSPACE "output/release/$env:SPS_VERSION/windows"
+          $manifest = Get-Content -LiteralPath (Join-Path $releaseDirectory 'build-manifest.json') -Raw | ConvertFrom-Json
+          $standalone = @($manifest.artifacts | Where-Object kind -eq 'windows-standalone-tools' | Select-Object -First 1)
+          if ($standalone.Count -ne 1) {
+              throw 'Build manifest must contain exactly one standalone-tools artifact.'
+          }
+          @"
+          ## Windows build $env:SPS_VERSION
+
+          The `superpower-shell-$env:SPS_VERSION-main-$env:GITHUB_RUN_NUMBER` artifact contains:
+
+          - Script-installable SPS CLI ZIP
+          - Signed shared-runtime standalone tools ZIP with $($standalone[0].toolCount) EXE entrypoints
+          - Self-contained WinUI 3 portable ZIP with its private SPS backend
+          - SHA-256 checksum files
+          - Commit and workflow provenance manifest
+          "@ | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Remove ephemeral signing material
+        if: always()
+        shell: pwsh
+        env:
+          SPS_IMPORTED_THUMBPRINTS: ${{ steps.signing.outputs.imported_thumbprints }}
+          SPS_PFX_PATH: ${{ steps.signing.outputs.pfx_path }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          foreach ($thumbprint in @($env:SPS_IMPORTED_THUMBPRINTS -split ',' | Where-Object { $_ })) {
+              Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -Force -ErrorAction SilentlyContinue
+          }
+          $pfxPath = if ($env:SPS_PFX_PATH) { $env:SPS_PFX_PATH } else { Join-Path $env:RUNNER_TEMP 'sps-code-signing.pfx' }
+          if (Test-Path -LiteralPath $pfxPath -PathType Leaf) {
+              Remove-Item -LiteralPath $pfxPath -Force
+          }

@@ -1,0 +1,61 @@
+name: Validate PowerShell Scripts
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - 'linux/**'
+      - 'script-style/**'
+      - 'tests/**'
+      - '.github/scripts/**'
+      - '.github/workflows/**'
+      - 'VERSION'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-check:
+    name: Syntax Validation
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          Write-Host "Validating PowerShell script syntax..."
+          $errors = @()
+          $scripts = Get-ChildItem -Path . -Filter "*.ps1" -Recurse -File
+
+          foreach ($script in $scripts) {
+            Write-Host "Checking: $($script.FullName)"
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              $script.FullName,
+              [ref]$null,
+              [ref]$parseErrors
+            )
+
+            if ($parseErrors.Count -gt 0) {
+              Write-Host "❌ Syntax errors in $($script.FullName):" -ForegroundColor Red
+              $parseErrors | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+              $errors += $script.FullName
+            } else {
+              Write-Host "✓ $($script.Name) - OK" -ForegroundColor Green
+            }
+          }
+
+          if ($errors.Count -gt 0) {
+            Write-Host "`n❌ Syntax validation failed for $($errors.Count) file(s)" -ForegroundColor Red
+            exit 1
+          } else {
+            Write-Host "`n✓ All PowerShell scripts passed syntax validation" -ForegroundColor Green
+          }

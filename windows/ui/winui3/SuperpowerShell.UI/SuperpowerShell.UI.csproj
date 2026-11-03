@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>SuperpowerShell.UI</RootNamespace>
+    <AssemblyName>SuperpowerShell.UI</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultItems>true</EnableDefaultItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAppxPackageOnBuild>false</GenerateAppxPackageOnBuild>
+    <AppxPackageLogo>Assets\StoreLogo.png</AppxPackageLogo>
+    <PackageId>com.superpowershell.ui</PackageId>
+    <PackageDisplayName>Superpower Shell UI</PackageDisplayName>
+    <Description>SuperpowerShell Windows desktop toolkit frontend</Description>
+    <PackageDescription>Superpower Shell toolkit WinUI client</PackageDescription>
+    <ApplicationManifest>Package.appxmanifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Publisher>CN=SuperpowerShell</Publisher>
+    <PublisherDisplayName>SuperpowerShell</PublisherDisplayName>
+    <ApplicationId>SuperpowerShell.UI</ApplicationId>
+    <ApplicationTitle>SuperpowerShell UI</ApplicationTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260804001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.20250829.1" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="System.Security.Permissions" Version="8.0.0" PrivateAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SuperpowerShell.Monitoring\SuperpowerShell.Monitoring.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Assets\StoreLogo.png" />
+    <None Remove="Assets\Square150x150Logo.png" />
+    <None Remove="Assets\Square44x44Logo.png" />
+    <None Remove="Assets\Wide310x150Logo.png" />
+    <None Remove="Assets\SplashScreen.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\StoreLogo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Square150x150Logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Square44x44Logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Wide310x150Logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\SplashScreen.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="StageMsixTaskDependencies"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <PropertyGroup>
+      <MsixTaskAssemblyLocation>$(BaseIntermediateOutputPath)msix-tasks\</MsixTaskAssemblyLocation>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MsixTaskDependency Include="$(PkgMicrosoft_Windows_SDK_BuildTools_MSIX)\tools\net6.0\*" />
+      <_MsixTaskDependency Include="$(PkgSystem_Security_Permissions)\lib\net8.0\System.Security.Permissions.dll" />
+    </ItemGroup>
+    <MakeDir Directories="$(MsixTaskAssemblyLocation)" />
+    <Copy SourceFiles="@(_MsixTaskDependency)"
+          DestinationFolder="$(MsixTaskAssemblyLocation)"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

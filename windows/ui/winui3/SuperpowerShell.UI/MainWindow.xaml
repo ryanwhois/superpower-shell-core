@@ -1,0 +1,526 @@
+<Window
+	x:Class="SuperpowerShell.UI.MainWindow"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	Title="Superpower Shell"
+	mc:Ignorable="d">
+
+	<Grid
+		x:Name="RootGrid"
+		Background="{ThemeResource AppCanvasBrush}"
+		Padding="24,16,24,20"
+		RowDefinitions="Auto,Auto,*"
+		SizeChanged="RootGrid_SizeChanged"
+		KeyDown="RootGrid_KeyDown">
+
+		<Border Grid.Row="0"
+				Style="{StaticResource HeaderCardStyle}">
+			<Grid ColumnDefinitions="*,Auto,Auto"
+				  ColumnSpacing="16">
+				<StackPanel Spacing="4"
+							VerticalAlignment="Center">
+					<StackPanel Orientation="Horizontal"
+								Spacing="6">
+						<TextBlock
+							FontSize="24"
+							FontWeight="Bold"
+							Text="◈"
+							Foreground="{ThemeResource AppTextBrush}"/>
+						<TextBlock
+							x:Name="HeaderText"
+							Style="{StaticResource PageTitleStyle}"
+							Text="Superpower Shell"/>
+					</StackPanel>
+					<TextBlock
+						x:Name="HeaderSubtitle"
+						Style="{StaticResource CaptionTextStyle}"
+						Text="Discover, configure, and run Windows automation from one workspace."/>
+					<StackPanel Orientation="Horizontal"
+								Spacing="6">
+						<TextBlock
+							x:Name="StatusText"
+							Style="{StaticResource CaptionTextStyle}"
+							Text="Connecting to SPS…"/>
+						<ProgressRing
+							x:Name="BusyRing"
+							Width="16"
+							Height="16"
+							AutomationProperties.Name="Command activity"
+							IsActive="False"/>
+					</StackPanel>
+				</StackPanel>
+
+				<StackPanel x:Name="UserProfilePanel" Grid.Column="1" Width="220" Spacing="4" VerticalAlignment="Center">
+    <TextBlock x:Name="ProfileText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    <TextBlock x:Name="ProfileMetaText" Style="{StaticResource HeaderMetaSubtleTextStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+    <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock x:Name="ClockText" Style="{StaticResource ClockStyle}"/>
+        <TextBlock x:Name="ProfileStateText" Style="{StaticResource CaptionTextStyle}"/>
+    </StackPanel>
+</StackPanel>
+<CommandBar
+					x:Name="HeaderCommandBar"
+					Grid.Column="2"
+					AutomationProperties.Name="Application commands"
+					DefaultLabelPosition="Right"
+					IsOpen="False">
+					<AppBarButton
+						x:Name="RefreshButton"
+						Click="RefreshButton_Click"
+						Icon="Refresh"
+						Label="Refresh"
+						Style="{StaticResource SecondaryCommandButtonStyle}"/>
+					<AppBarButton
+						x:Name="OpenLogFolderButton"
+						Click="OpenLogFolderButton_Click"
+						Icon="OpenLocal"
+						Label="Open logs"
+						Style="{StaticResource SecondaryCommandButtonStyle}"/>
+					<AppBarButton
+						x:Name="CopyInvocationButton"
+						Click="CopyInvocationButton_Click"
+						Icon="Copy"
+						Label="Copy last run"
+						Style="{StaticResource SecondaryCommandButtonStyle}"/>
+				</CommandBar>
+			</Grid>
+		</Border>
+
+		<InfoBar
+			x:Name="OperationInfoBar"
+			Grid.Row="1"
+			Margin="0,12,0,0"
+			AutomationProperties.LiveSetting="Polite"
+			IsClosable="True"
+			IsOpen="False"
+			Severity="Informational"
+			Style="{StaticResource InfoBarStyle}"/>
+
+		<Border
+			Grid.Row="2"
+			Margin="0,12,0,0"
+			Style="{StaticResource AppCardStyle}">
+			<Grid x:Name="ShellGrid">
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition x:Name="BrowserColumn"
+									  Width="340"/>
+					<ColumnDefinition x:Name="PaneSeparatorColumn"
+									  Width="18"/>
+					<ColumnDefinition x:Name="WorkspaceColumn"
+									  Width="*"/>
+				</Grid.ColumnDefinitions>
+				<Grid.RowDefinitions>
+					<RowDefinition x:Name="BrowserRow"
+								   Height="*"/>
+					<RowDefinition x:Name="PaneSeparatorRow"
+								   Height="0"/>
+					<RowDefinition x:Name="WorkspaceRow"
+								   Height="0"/>
+				</Grid.RowDefinitions>
+
+				<Border
+					x:Name="BrowserPane"
+					Grid.Row="0"
+					Grid.Column="0"
+					Style="{StaticResource AppCardStyle}">
+					<Grid
+						RowDefinitions="Auto,Auto,Auto,*"
+						RowSpacing="10">
+						<Grid
+							Grid.Row="0"
+							ColumnDefinitions="*,Auto"
+							ColumnSpacing="10">
+							<TextBlock
+								Style="{StaticResource SectionTitleStyle}"
+								Text="Commands"/>
+							<TextBlock
+								x:Name="CommandCountText"
+								Grid.Column="1"
+								VerticalAlignment="Bottom"
+								Style="{StaticResource CaptionTextStyle}"
+								Text="0 commands"/>
+						</Grid>
+						<Grid Grid.Row="1"
+							  ColumnDefinitions="*,Auto"
+							  ColumnSpacing="8">
+							<TextBox
+								x:Name="SearchBox"
+								Grid.Column="0"
+								Style="{StaticResource TextInputStyle}"
+								AutomationProperties.Name="Search commands"
+								PlaceholderText="Search name, category, or description"
+								TextChanged="SearchBox_TextChanged"/>
+							<Button
+								x:Name="ClearFiltersButton"
+								Grid.Column="1"
+								AutomationProperties.Name="Clear search and category filters"
+								Click="ClearFiltersButton_Click"
+								Style="{StaticResource QuickActionButtonStyle}">
+								<StackPanel Orientation="Horizontal"
+											Spacing="4">
+									<SymbolIcon Symbol="Clear"/>
+									<TextBlock Text="Clear"/>
+								</StackPanel>
+							</Button>
+						</Grid>
+						<StackPanel Grid.Row="2" Spacing="8">
+    <ComboBox x:Name="CategoryCombo" HorizontalAlignment="Stretch"
+        Style="{StaticResource ComboInputStyle}" AutomationProperties.Name="Command category"
+        SelectionChanged="CategoryCombo_SelectionChanged"/>
+    <Expander x:Name="QuickAccessExpander" Header="Pinned, recent and categories" IsExpanded="False"
+        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8">
+                <TextBlock x:Name="CategoryCountText" Style="{StaticResource CaptionTextStyle}"/>
+                <ItemsControl x:Name="CategoryPills"/>
+                <ComboBox x:Name="SortCombo" Header="Sort commands" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Sort commands" SelectionChanged="SortCombo_SelectionChanged">
+                    <ComboBoxItem Content="Name" Tag="Name"/>
+                    <ComboBoxItem Content="Category" Tag="Category"/>
+                </ComboBox>
+                <TextBlock x:Name="PinnedCommandHeaderText" FontWeight="SemiBold" Text="Pinned commands"/>
+                <TextBlock x:Name="NoPinnedCommandsText" Text="Pin a command with Ctrl+P." Style="{StaticResource CaptionTextStyle}"/>
+                <ItemsControl x:Name="PinnedCommandPills"/>
+                <Button x:Name="ClearPinnedButton" Content="Clear pinned commands" Click="ClearPinnedButton_Click"/>
+                <TextBlock x:Name="RecentCommandHeaderText" FontWeight="SemiBold" Text="Recent commands"/>
+                <TextBlock x:Name="NoRecentCommandsText" Text="Completed commands appear here." Style="{StaticResource CaptionTextStyle}"/>
+                <ItemsControl x:Name="RecentCommandPills"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Expander>
+</StackPanel>
+<Grid Grid.Row="3">
+							<TextBlock x:Name="NoResultsText"
+									   Style="{StaticResource EmptyStateTextStyle}"
+									   Text="No commands found for this filter."
+									   Visibility="Collapsed"/>
+							<ListView
+								x:Name="CommandList"
+								AutomationProperties.Name="Available commands"
+								ItemContainerStyle="{StaticResource ListItemStyle}"
+								Style="{StaticResource ListContainerStyle}"
+								DoubleTapped="CommandList_DoubleTapped"
+								SelectionChanged="CommandList_SelectionChanged"
+								SelectionMode="Single">
+								<ListView.ItemTemplate>
+									<DataTemplate>
+										<Border Style="{StaticResource CommandTileStyle}">
+											<StackPanel Spacing="4">
+												<TextBlock FontWeight="SemiBold"
+														   Text="{Binding Name}"
+														   TextTrimming="CharacterEllipsis"/>
+												<TextBlock Style="{StaticResource CaptionTextStyle}"
+														   Text="{Binding Category}"/>
+												<TextBlock
+													MaxLines="2"
+													Style="{StaticResource CaptionTextStyle}"
+													Text="{Binding Synopsis}"
+													TextTrimming="CharacterEllipsis"/>
+											</StackPanel>
+										</Border>
+									</DataTemplate>
+								</ListView.ItemTemplate>
+							</ListView>
+						</Grid>
+					</Grid>
+				</Border>
+
+				<Border
+					x:Name="WorkspacePane"
+					Grid.Row="0"
+					Grid.Column="2"
+					Style="{StaticResource AppCardStyle}">
+					<Grid
+						RowDefinitions="Auto,12,*"
+						RowSpacing="10">
+						<Grid Grid.Row="0"
+							  ColumnDefinitions="*,Auto"
+							  ColumnSpacing="8">
+							<StackPanel Spacing="4">
+								<TextBlock
+									x:Name="CommandNameText"
+									Style="{StaticResource SectionTitleStyle}"
+									Text="Select a command"/>
+								<TextBlock
+									x:Name="CommandSynopsisText"
+									Style="{StaticResource CaptionTextStyle}"
+									Text="Choose a command from the catalog to inspect its parameters."/>
+								<TextBlock
+									x:Name="CommandPathText"
+									IsTextSelectionEnabled="True"
+									Style="{StaticResource CaptionTextStyle}"
+									TextWrapping="Wrap"/>
+							</StackPanel>
+							<StackPanel
+								Grid.Column="1"
+								HorizontalAlignment="Right"
+								Spacing="8">
+								<Button
+									x:Name="FavoriteCommandButton"
+									AutomationProperties.Name="Pin selected command"
+									Click="FavoriteCommandButton_Click"
+									Style="{StaticResource QuickActionButtonStyle}">
+									<StackPanel Orientation="Horizontal"
+												Spacing="4">
+										<SymbolIcon Symbol="Favorite"/>
+										<TextBlock x:Name="FavoriteCommandText"
+												   Text="Pin"/>
+									</StackPanel>
+								</Button>
+								<Button
+									x:Name="OpenCommandPathButton"
+									AutomationProperties.Name="Open command location"
+									Click="OpenCommandPathButton_Click"
+									Style="{StaticResource QuickActionButtonStyle}">
+									<StackPanel Orientation="Horizontal"
+												Spacing="4">
+										<SymbolIcon Symbol="OpenFile"/>
+										<TextBlock Text="Open file"/>
+									</StackPanel>
+								</Button>
+							</StackPanel>
+						</Grid>
+
+						<TabView
+							x:Name="WorkbenchTabs"
+							Grid.Row="2"
+							HorizontalContentAlignment="Stretch"
+							IsAddTabButtonVisible="False"
+							Style="{StaticResource TabViewStyle}"
+							TabWidthMode="SizeToContent"
+							VerticalContentAlignment="Stretch">
+							<TabViewItem
+								x:Name="ConfigureTab"
+								AutomationProperties.Name="Configure command"
+								Header="Configure"
+								HorizontalContentAlignment="Stretch"
+								VerticalContentAlignment="Stretch"
+								IsClosable="False">
+								<Grid Padding="0,12,0,0"
+									  RowDefinitions="*,Auto,Auto"
+									  RowSpacing="10">
+									<ScrollViewer
+										Grid.Row="0"
+										VerticalScrollBarVisibility="Auto"
+										HorizontalScrollBarVisibility="Disabled"
+										AutomationProperties.Name="Command parameters">
+										<StackPanel
+											HorizontalAlignment="Stretch"
+											Spacing="16">
+											<StackPanel Spacing="4">
+												<TextBlock
+													FontWeight="SemiBold"
+													Text="Parameters"/>
+												<TextBlock
+													Style="{StaticResource CaptionTextStyle}"
+													Text="Required fields appear first. Leave optional fields empty to use the command default. Switches and choices have explicit controls."/>
+											</StackPanel>
+											<StackPanel
+												x:Name="ParametersPanel"
+												Spacing="12"/>
+
+<StackPanel Spacing="6">
+												<TextBlock
+													FontWeight="SemiBold"
+													Text="Advanced arguments"/>
+												<TextBlock
+													Style="{StaticResource CaptionTextStyle}"
+													Text="Quote values containing spaces. Backslashes stay literal. Use two matching quotes inside a quoted value to include that quote. Arguments are appended after the fields above."/>
+												<TextBox
+													x:Name="RawArgsTextBox" IsReadOnly="False" AcceptsReturn="False"
+													AutomationProperties.HelpText="Enter optional PowerShell arguments. Quoted values may contain spaces."
+													AutomationProperties.Name="Advanced command arguments"
+													Style="{StaticResource ConsoleTextBoxStyle}"
+													PlaceholderText="Example: -WhatIf -OutputJson &quot;D:\Reports\result.json&quot;"
+													TextChanged="RawArgsTextBox_TextChanged"
+													TextWrapping="NoWrap"/>
+
+											</StackPanel>
+										</StackPanel>
+									</ScrollViewer>
+
+									<StackPanel Grid.Row="1" Spacing="6">
+    <CheckBox x:Name="WhatIfCheckBox" Content="Preview changes (-WhatIf)" Visibility="Collapsed"
+        AutomationProperties.HelpText="Ask a command supporting ShouldProcess to preview its changes."
+        Checked="WhatIfCheckBox_Changed" Unchecked="WhatIfCheckBox_Changed"/>
+    <TextBlock
+													x:Name="RawArgsValidationText"
+													AutomationProperties.LiveSetting="Polite"
+													Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
+													TextWrapping="Wrap"
+													Visibility="Collapsed"/>
+<TextBlock Text="Command preview" FontWeight="SemiBold"/>
+    <TextBlock x:Name="CommandPreviewText" Text="Select a command to configure it."
+        FontFamily="Consolas" IsTextSelectionEnabled="True" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+        AutomationProperties.Name="PowerShell command preview"/>
+</StackPanel>
+<CommandBar
+										Grid.Row="2"
+										Margin="0,12,0,0"
+										HorizontalAlignment="Stretch"
+										AutomationProperties.Name="Command execution controls"
+										DefaultLabelPosition="Right">
+										<AppBarButton
+											x:Name="RunButton"
+											Click="RunButton_Click"
+											Icon="Play"
+											IsEnabled="False"
+											Label="Run"
+											Style="{StaticResource PrimaryCommandButtonStyle}"/>
+										<AppBarButton x:Name="CopyPreviewButton" Icon="Copy" Label="Copy command" IsEnabled="False" Click="CopyPreviewButton_Click"/>
+<AppBarButton x:Name="CancelButton"
+											Click="CancelButton_Click"
+											Icon="Stop"
+											IsEnabled="False"
+											Label="Cancel"
+											Style="{StaticResource SecondaryCommandButtonStyle}"/>
+									</CommandBar>
+								</Grid>
+							</TabViewItem>
+
+							<TabViewItem
+								x:Name="ResultsTab"
+								AutomationProperties.Name="Command results"
+								Header="Results"
+								HorizontalContentAlignment="Stretch"
+								VerticalContentAlignment="Stretch"
+								IsClosable="False">
+								<ScrollViewer
+									HorizontalScrollBarVisibility="Disabled"
+									VerticalScrollBarVisibility="Auto">
+									<Grid
+										MinHeight="500"
+										Padding="0,12,0,0"
+										RowDefinitions="Auto,Auto,3*,Auto,*"
+										RowSpacing="8">
+										<Grid Grid.Row="0"
+											  ColumnDefinitions="*,Auto"
+											  ColumnSpacing="12">
+											<StackPanel
+												Orientation="Horizontal"
+												Spacing="10">
+												<TextBlock
+													FontWeight="SemiBold"
+													Text="Command output"/>
+												<TextBlock
+													x:Name="ExitCodeText"
+													AutomationProperties.LiveSetting="Polite"
+													Style="{StaticResource CaptionTextStyle}"
+													Text="Exit code: not run"/>
+											</StackPanel>
+											<CommandBar
+												Grid.Column="1"
+												AutomationProperties.Name="Result actions"
+												DefaultLabelPosition="Collapsed">
+												<AppBarButton
+													Click="CopyOutputButton_Click"
+													Icon="Copy"
+													Label="Copy output"
+													Style="{StaticResource SecondaryCommandButtonStyle}"/>
+												<AppBarButton x:Name="CancelRunButton" Icon="Stop" Label="Cancel run" IsEnabled="False" Click="CancelButton_Click"/>
+<AppBarButton x:Name="SaveResultsButton" Icon="Save" Label="Save results" IsEnabled="False" Click="SaveResultsButton_Click"/>
+<AppBarButton x:Name="ClearOutputButton"
+													Click="ClearOutputButton_Click"
+													Icon="Clear"
+													Label="Clear output"
+													Style="{StaticResource SecondaryCommandButtonStyle}"/>
+											</CommandBar>
+										</Grid>
+										<TextBlock
+											x:Name="InvocationText"
+											Grid.Row="1"
+											AutomationProperties.Name="Last invocation"
+											IsTextSelectionEnabled="True"
+											Style="{StaticResource CaptionTextStyle}"
+											Text="No command has been run."
+											TextWrapping="Wrap"/>
+										<TextBox
+											x:Name="OutputTextBox"
+											Grid.Row="2"
+											AutomationProperties.Name="Standard output"
+											PlaceholderText="Command output will appear here."
+											Style="{StaticResource ConsoleTextBoxStyle}"/>
+										<TextBlock
+											Grid.Row="3"
+											Style="{StaticResource CommandHeaderStyle}"
+											Text="Error output"/>
+										<TextBox
+											x:Name="ErrorTextBox"
+											Grid.Row="4"
+											MinHeight="96"
+											MaxHeight="180"
+											AutomationProperties.Name="Error output"
+											Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
+											PlaceholderText="Errors and warnings will appear here."
+											Style="{StaticResource ConsoleTextBoxStyle}"/>
+									</Grid>
+								</ScrollViewer>
+							</TabViewItem>
+
+							<TabViewItem
+								x:Name="DiagnosticsTab"
+								AutomationProperties.Name="History and diagnostics"
+								Header="History &amp; diagnostics"
+								HorizontalContentAlignment="Stretch"
+								VerticalContentAlignment="Stretch"
+								IsClosable="False">
+								<Grid Padding="0,12,0,0"
+									  RowDefinitions="Auto,200,Auto,*"
+									  RowSpacing="8">
+									<CommandBar Grid.Row="0" DefaultLabelPosition="Right"><AppBarButton x:Name="RestoreHistoryButton" Icon="Edit" Label="Restore configuration" IsEnabled="False" Click="RestoreHistoryButton_Click"/></CommandBar>
+									<ListView
+										x:Name="HistoryList"
+										Grid.Row="1"
+										AutomationProperties.Name="Command history"
+										ItemContainerStyle="{StaticResource ListItemStyle}"
+										Style="{StaticResource ListContainerStyle}"
+										SelectionChanged="HistoryList_SelectionChanged">
+										<ListView.ItemTemplate>
+											<DataTemplate>
+												<Grid ColumnDefinitions="*,Auto"
+													  ColumnSpacing="12">
+													<TextBlock Text="{Binding Display}"
+															   TextWrapping="Wrap"/>
+													<TextBlock
+														Grid.Column="1"
+														Style="{StaticResource CaptionTextStyle}"
+														Text="{Binding TimestampDisplay}"/>
+												</Grid>
+											</DataTemplate>
+										</ListView.ItemTemplate>
+									</ListView>
+									<Grid Grid.Row="2"
+										  ColumnDefinitions="*,Auto">
+										<TextBlock
+											VerticalAlignment="Center"
+											FontWeight="SemiBold"
+											Text="Debug log tail"/>
+										<Button
+											x:Name="RefreshLogButton"
+											Grid.Column="1"
+											AutomationProperties.Name="Refresh debug log tail"
+											Click="RefreshLogButton_Click">
+											<StackPanel Orientation="Horizontal"
+														Spacing="6">
+												<SymbolIcon Symbol="Refresh"/>
+												<TextBlock Text="Refresh"/>
+											</StackPanel>
+										</Button>
+									</Grid>
+									<TextBox
+										x:Name="DebugLogTailTextBox"
+										Grid.Row="3"
+										AutomationProperties.Name="Debug log tail"
+										PlaceholderText="Debug log entries will appear here."
+										Style="{StaticResource ConsoleTextBoxStyle}"/>
+								</Grid>
+							</TabViewItem>
+						</TabView>
+					</Grid>
+				</Border>
+			</Grid>
+		</Border>
+	</Grid>
+</Window>

@@ -1,0 +1,60 @@
+# Release Process
+
+Superpower Shell uses one three-part version from the top-level `VERSION` file. The same value must be present in `windows/cli/SuperpowerShell/SuperpowerShell.psd1`; tests and both Windows CLI builders reject mismatches.
+
+## Prepare the Release
+
+Before any public distribution, complete the [public-release review](./public-release-review.md). The existing Git history contains withheld private tooling and generated build artifacts. Do not make this repository public or publish its tags/history as part of a core release. Build from the reviewed core snapshot with private extensions disabled, and inspect each resulting archive.
+
+1. Update `VERSION` and the module manifest.
+2. Update `CHANGELOG.md` and affected user documentation.
+3. Restore the documentation toolchain with `npm.cmd ci`.
+4. Run `npm.cmd audit --audit-level=moderate`, `npm.cmd run docs:build`, and `npm.cmd run test:docs`.
+5. Run `pwsh ./tests/test-ci-smoke.ps1`.
+6. Confirm PowerShell and Bash syntax, static analysis, archive contents, and repository diff hygiene before publishing.
+
+## Automated Windows Artifacts
+
+A manual dispatch on `main` of **Build Superpower Shell Windows Release Artifacts** runs tests and uploads one GitHub Actions artifact named `superpower-shell-<version>-main-<run-number>`.
+
+It contains a script-installable Windows SPS CLI ZIP, the shared-runtime standalone-tools ZIP, a self-contained WinUI 3 portable ZIP with a private SPS backend, checksums, and schema-2 `build-manifest.json` provenance.
+
+The UI does not inspect, uninstall, or replace a separately installed CLI. The CLI is installed explicitly with `windows/cli/install-sps.ps1`, which supports current-user, all-users, preview, replacement, and custom-root modes.
+
+## Build Windows Locally
+
+```powershell
+pwsh ./windows/cli/build-windows-cli-package.ps1 `
+    -OutputDirectory ./output/release/1.2.0/windows
+pwsh ./windows/cli/build-windows-standalone-tools.ps1 `
+    -OutputDirectory ./output/release/1.2.0/windows
+pwsh ./windows/ui/winui3/build-winui3.ps1 -Publish -Zip
+```
+
+Expected release files:
+
+- `superpower-shell-cli-1.2.0-windows-x64.zip`
+- `superpower-shell-cli-1.2.0-windows-x64.zip.sha256`
+- `superpower-shell-tools-1.2.0-windows-x64.zip`
+- `superpower-shell-tools-1.2.0-windows-x64.zip.sha256`
+- `superpower-shell-ui-1.2.0-windows-x64-portable.zip`
+- `superpower-shell-ui-1.2.0-windows-x64-portable.zip.sha256`
+
+## Build Linux
+
+```bash
+OUTPUT_DIR=output/release/1.2.0/linux bash ./linux/build-linux-package.sh
+```
+
+## Verify Artifacts
+
+- Recalculate SHA-256 hashes and compare them with the checksum files.
+- Inspect archive listings and confirm required scripts, runtime files, documentation, and `VERSION` are present.
+- Extract the CLI package in a disposable environment, preview installation, install it, and exercise `sps doctor`, `sps status`, `sps list`, upgrade, and uninstall.
+- Extract the standalone-tools ZIP to a path containing spaces, run every launcher diagnostic, exercise safe representative EXEs, and verify catalog, Authenticode, timestamp, and Microsoft runtime signatures.
+- Extract the UI package on a machine without the repository checkout and confirm it connects to the bundled backend and runs a read-only command.
+- Treat optional signed WinUI packaging as a separate concern. The standalone-tools release is gated on the PFX-backed signed launcher and catalog; unsigned local builds are never release-ready.
+
+Generated artifacts belong under `output/`; that directory is ignored by Git.
+
+See [Installation, Builds, and Releases](../INSTALLATION.md) for package-specific setup, local build commands, checksum generation, independent upgrades and remaining acceptance gates. Source synchronization does not publish binaries.
