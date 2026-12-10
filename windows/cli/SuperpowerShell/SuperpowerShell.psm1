@@ -710,7 +710,6 @@ function Uninstall-SpsInstallation {
 
 	$configuration = Import-PowerShellDataFile -LiteralPath $configPath
 	$moduleVersionRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-	$moduleProductRoot = Split-Path -Parent $moduleVersionRoot
 	$toolkitRoot = if ($configuration.ToolkitRoot) { [IO.Path]::GetFullPath([string]$configuration.ToolkitRoot) } else { $null }
 	$managedToolkit = $configuration.ContainsKey('ManagedToolkit') -and [bool]$configuration.ManagedToolkit
 	$removeToolkit = $managedToolkit -and -not $KeepToolkit -and $toolkitRoot
@@ -738,25 +737,16 @@ function Uninstall-SpsInstallation {
 		}
 	}
 
-	# Managed Payload Removal
-	# Remove the copied toolkit before the module that contains this command.
-	if ($removeToolkit -and (Test-Path -LiteralPath $toolkitRoot)) {
-		Remove-Item -LiteralPath $toolkitRoot -Recurse -Force
-		Write-SpsStatus -Level Success -Message "Removed toolkit: $toolkitRoot"
-	}
+	Import-Module (Join-Path $moduleVersionRoot 'InstallOwnership.psm1') -Scope Local -Force
+    Invoke-SpsInstallTransaction {
+        param($transaction)
+        if ($removeToolkit) {
+            Remove-SpsOwnedPayload $transaction $toolkitRoot $moduleVersionRoot
+        }
+        Remove-SpsOwnedPayload $transaction $moduleVersionRoot $moduleVersionRoot
+    }
 
-	# Module Removal
-	# PowerShell has already loaded the module into memory, so its on-disk files
-	# can be removed safely; the current session may retain sps until restarted.
-	Remove-Item -LiteralPath $moduleVersionRoot -Recurse -Force
-	if (
-		(Test-Path -LiteralPath $moduleProductRoot -PathType Container) -and
-		@(Get-ChildItem -LiteralPath $moduleProductRoot -Force).Count -eq 0
-	) {
-		Remove-Item -LiteralPath $moduleProductRoot -Force
-	}
-
-	Write-SpsStatus -Level Success -Message 'SPS was uninstalled successfully.'
+    Write-SpsStatus -Level Success -Message 'SPS was uninstalled successfully.'
 	Write-SpsStatus -Level Muted -Message 'Open a new PowerShell session to clear the loaded command.'
 }
 

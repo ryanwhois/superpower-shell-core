@@ -43,8 +43,8 @@ Default destinations are:
 
 | Scope | Toolkit payload | Module |
 | --- | --- | --- |
-| `CurrentUser` (default) | `%LOCALAPPDATA%\Superpower Shell\Superpower Shell` | The user's Windows Documents folder, then `PowerShell\Modules\SuperpowerShell\<version>` |
-| `AllUsers` | `%ProgramFiles%\Superpower Shell\Superpower Shell` | `%ProgramFiles%\PowerShell\Modules\SuperpowerShell\<version>` |
+| `CurrentUser` (default) | `%LOCALAPPDATA%\Superpower Shell\Superpower Shell\<version>` | The user's Windows Documents folder, then `PowerShell\Modules\SuperpowerShell\<version>` |
+| `AllUsers` | `%ProgramFiles%\Superpower Shell\Superpower Shell\<version>` | `%ProgramFiles%\PowerShell\Modules\SuperpowerShell\<version>` |
 
 The Documents folder can be redirected, for example to OneDrive. Use `-PlanOnly` to see the actual destinations. Run `-Scope AllUsers` from an elevated PowerShell session. `-ToolkitRoot` and `-ModuleRoot` override these locations; a custom module root must be discoverable through `$env:PSModulePath` or imported by its manifest path. `-SkipToolkitCopy` registers against an already-staged toolkit and preserves that toolkit on uninstall. Installing does not require adding all script directories to `PATH`.
 
@@ -75,7 +75,7 @@ Use a retained checkout or installed toolkit path for persistent aliases. The em
 
 ### Upgrade and uninstall
 
-`sps update` refreshes the GitHub release check and reports availability; it does not download or install an upgrade. Download and verify the next CLI ZIP, extract it to a fresh directory, then rerun its installer. Use `-Force` to replace an existing module version and merge toolkit updates. Restart PowerShell and check `sps version` and `sps doctor` afterward. The installer does not promise removal of obsolete files or older versioned modules.
+`sps update` refreshes the GitHub release check and reports availability; it does not download or install an upgrade. Download and verify the next CLI ZIP, extract it to a fresh directory, then rerun its installer. The default toolkit and module directories are version-specific. Use a distinct custom toolkit root for each separately managed installation. For a same-version refresh, `-Force` replaces files recorded by the installer. A local edit or an existing file at a required new path stops the upgrade. Preserve or move the conflicting file and retry. A handled installation failure restores the previous files. Restart PowerShell and check `sps version` and `sps doctor` afterward.
 
 ```powershell
 # From the newly extracted CLI package:
@@ -88,7 +88,9 @@ sps uninstall
 sps uninstall --keep-toolkit
 ```
 
-Uninstall asks for confirmation; `--yes` supports unattended removal. It removes the selected module version and, by default, its installer-managed toolkit. It does not remove the independent UI or EXE folders. Review custom profile entries and any other installed module versions separately.
+Uninstall asks for confirmation. Use `--yes` for unattended removal. Each installation records file hashes and directories created in its toolkit and module receipts. Uninstall removes matching files and empty directories created by the installer. It preserves added files, modified files and externally staged toolkits. Review custom profile entries separately.
+
+Older installers recorded only a toolkit path and a managed flag. To migrate a legacy installation without a receipt, install the new package into fresh `-ToolkitRoot` and `-ModuleRoot` directories, import the new manifest, and verify `sps doctor` before retiring the legacy files individually. The legacy uninstaller can recursively remove its whole toolkit directory.
 
 ## Use the standalone EXE tools
 

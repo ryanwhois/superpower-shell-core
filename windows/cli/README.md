@@ -77,7 +77,7 @@ Remove the installed module and its installer-managed toolkit payload:
 sps uninstall
 ```
 
-The command asks for explicit confirmation. Use `sps uninstall --what-if` to preview, `--keep-toolkit` to retain the deployed scripts, or `--yes` for an unattended uninstall. Toolkit roots registered with `-SkipToolkitCopy` are always preserved.
+The command asks for explicit confirmation. Use `sps uninstall --what-if` to preview, `--keep-toolkit` to retain the deployed scripts, or `--yes` for an unattended uninstall. The installer records hashes for the files it owns. Uninstall preserves modified or unrelated files and toolkit roots registered with `-SkipToolkitCopy`. The [installation guide](../../INSTALLATION.md#upgrade-and-uninstall) covers version-specific roots and migration from earlier installers.
 
 ## Architecture
 

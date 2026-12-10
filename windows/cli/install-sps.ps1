@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Install the Superpower Shell CLI for PowerShell.
 .DESCRIPTION
@@ -17,7 +17,7 @@
 .PARAMETER PlanOnly
     Shows the installation plan without writing files.
 .PARAMETER Force
-    Replaces an existing module version and merges toolkit payload updates.
+    Replaces unmodified files owned by an existing installation of this module version.
 .EXAMPLE
     pwsh ./windows/cli/install-sps.ps1
 .EXAMPLE
@@ -117,6 +117,10 @@ if (-not (Test-Path -LiteralPath $sourceManifest -PathType Leaf)) {
 }
 $manifestData = Import-PowerShellDataFile -LiteralPath $sourceManifest
 $moduleVersion = [string]$manifestData.ModuleVersion
+if (-not $ToolkitRoot) {
+    $toolkitRootToUse = Join-Path $toolkitRootToUse $moduleVersion
+}
+$toolkitRootToUse = [IO.Path]::TrimEndingDirectorySeparator($toolkitRootToUse)
 $moduleBase = Get-SpsInstallModuleRoot -InstallScope $Scope -RequestedRoot $ModuleRoot
 $targetModuleRoot = Join-Path $moduleBase "SuperpowerShell/$moduleVersion"
 $targetManifest = Join-Path $targetModuleRoot 'SuperpowerShell.psd1'
@@ -132,51 +136,64 @@ if ($PlanOnly) {
 	return
 }
 
-if ((Test-Path -LiteralPath $targetModuleRoot) -and -not $Force) {
-	throw "SPS $moduleVersion is already installed at $targetModuleRoot. Use -Force to replace it."
-}
+Import-Module (Join-Path $PSScriptRoot 'SuperpowerShell/InstallOwnership.psm1') -Scope Local -Force
+Invoke-SpsInstallTransaction {
+    param($transaction)
 
-if (-not $SkipToolkitCopy) {
-	Invoke-SpsSpinner -Message 'Deploying Windows toolkit' -Action {
-		Copy-SpsDirectoryContent -Source (Join-Path $sourceRootToUse 'windows') -Destination (Join-Path $toolkitRootToUse 'windows') -ExcludeName @('ui', 'purple', '_restricted_red')
-		Copy-SpsDirectoryContent -Source (Join-Path $sourceRootToUse 'script-style') -Destination (Join-Path $toolkitRootToUse 'script-style')
-		$distributionMarker = Join-Path $sourceRootToUse '.sps-core-distribution'
-		if (Test-Path -LiteralPath $distributionMarker -PathType Leaf) { Copy-Item -LiteralPath $distributionMarker -Destination $toolkitRootToUse -Force }
-	} | Out-Null
-}
-else {
-	$requiredRuntime = Join-Path $toolkitRootToUse 'script-style/tool-runtime.ps1'
-	$requiredWindowsRoot = Join-Path $toolkitRootToUse 'windows'
-	if (
-		-not (Test-Path -LiteralPath $requiredRuntime -PathType Leaf) -or
-		-not (Test-Path -LiteralPath $requiredWindowsRoot -PathType Container)
-	) {
-		throw 'SkipToolkitCopy requires a staged ToolkitRoot containing windows and script-style/tool-runtime.ps1.'
-	}
-}
+    if ((Test-Path -LiteralPath $targetModuleRoot) -and -not $Force) {
+        throw "SPS $moduleVersion is already installed at $targetModuleRoot. Use -Force to replace it."
+    }
+    if ($SkipToolkitCopy) {
+        if (-not (Test-Path -LiteralPath (Join-Path $toolkitRootToUse 'script-style/tool-runtime.ps1') -PathType Leaf) -or
+            -not (Test-Path -LiteralPath (Join-Path $toolkitRootToUse 'windows') -PathType Container)) {
+            throw 'SkipToolkitCopy requires a staged ToolkitRoot containing windows and script-style/tool-runtime.ps1.'
+        }
+    }
+    foreach ($pair in @(
+        @{ First = $sourceRootToUse; Second = $targetModuleRoot }
+        @{ First = $targetModuleRoot; Second = $toolkitRootToUse }
+    ) + $(if (-not $SkipToolkitCopy) { @{ First = $sourceRootToUse; Second = $toolkitRootToUse } })) {
+        if (!$pair) { continue }
+        $first = [IO.Path]::GetRelativePath($pair.First, $pair.Second)
+        $second = [IO.Path]::GetRelativePath($pair.Second, $pair.First)
+        foreach ($relative in @($first, $second)) {
+            if (![IO.Path]::IsPathRooted($relative) -and $relative -ne '..' -and !$relative.StartsWith('..\')) {
+                throw 'Source, deployed toolkit and versioned module destinations must be separate trees.'
+            }
+        }
+    }
+    $priorConfigPath = Join-Path $targetModuleRoot 'sps.config.psd1'
+    if (Test-Path -LiteralPath $priorConfigPath) {
+        if (!(Test-Path -LiteralPath (Join-Path $targetModuleRoot '.sps-install-receipt.json'))) {
+            throw 'This legacy module has no ownership receipt. Preserve it and select a fresh ModuleRoot and ToolkitRoot.'
+        }
+        $priorConfig = Import-PowerShellDataFile -LiteralPath $priorConfigPath
+        if ($priorConfig.ToolkitRoot -ne $toolkitRootToUse -or [bool]$priorConfig.ManagedToolkit -eq [bool]$SkipToolkitCopy) {
+            throw 'Changing toolkit ownership or location requires a separate installation or an uninstall first.'
+        }
+    }
 
-Invoke-SpsSpinner -Message 'Registering PowerShell module' -Action {
-	if (Test-Path -LiteralPath $targetModuleRoot) {
-		Remove-Item -LiteralPath $targetModuleRoot -Recurse -Force
-	}
-	New-Item -ItemType Directory -Path $targetModuleRoot -Force | Out-Null
-	Copy-SpsDirectoryContent -Source $sourceModuleRoot -Destination $targetModuleRoot
+    $moduleStage = Join-Path $transaction.Scratch 'module'
+    Copy-SpsDirectoryContent -Source $sourceModuleRoot -Destination $moduleStage
+    $escapedToolkitRoot = $toolkitRootToUse.Replace("'", "''")
+    $managedToolkit = (-not $SkipToolkitCopy).ToString().ToLowerInvariant()
+    $configuration = "@{`n    ToolkitRoot = '$escapedToolkitRoot'`n    ManagedToolkit = `$$managedToolkit`n    InstallScope = '$Scope'`n}"
+    Set-Content -LiteralPath (Join-Path $moduleStage 'sps.config.psd1') -Value $configuration -Encoding utf8
 
-	$escapedToolkitRoot = $toolkitRootToUse.Replace("'", "''")
-	$managedToolkit = (-not $SkipToolkitCopy).ToString().ToLowerInvariant()
-	$configuration = @"
-@{
-    ToolkitRoot = '$escapedToolkitRoot'
-    ManagedToolkit = `$$managedToolkit
-    InstallScope = '$Scope'
+    if (-not $SkipToolkitCopy) {
+        $toolkitStage = Join-Path $transaction.Scratch 'toolkit'
+        Copy-SpsDirectoryContent -Source (Join-Path $sourceRootToUse 'windows') -Destination (Join-Path $toolkitStage 'windows') -ExcludeName @('ui', 'purple', '_restricted_red')
+        Copy-SpsDirectoryContent -Source (Join-Path $sourceRootToUse 'script-style') -Destination (Join-Path $toolkitStage 'script-style')
+        $marker = Join-Path $sourceRootToUse '.sps-core-distribution'
+        if (Test-Path -LiteralPath $marker -PathType Leaf) { Copy-Item -LiteralPath $marker -Destination $toolkitStage }
+        Install-SpsOwnedPayload $transaction $toolkitRootToUse $targetModuleRoot $toolkitStage
+    }
+    Install-SpsOwnedPayload $transaction $targetModuleRoot $targetModuleRoot $moduleStage
+    $installed = Import-Module $targetManifest -Force -PassThru -Scope Local
+    if (!$installed.ExportedCommands.ContainsKey('sps')) { throw 'Installed module did not export sps.' }
 }
-"@
-	Set-Content -LiteralPath (Join-Path $targetModuleRoot 'sps.config.psd1') -Value $configuration -Encoding utf8
-} | Out-Null
 
 Import-Module $targetManifest -Force
-$installedCommand = Get-Command sps -ErrorAction Stop
 Write-SpsStatus -Level Success -Message "Installed SPS $moduleVersion successfully."
-Write-SpsStatus -Level Success -Message "Command ready: $($installedCommand.Name)"
 Write-SpsStatus -Level Muted -Message "Run 'sps doctor' to verify the installation."
 Write-SpsStatus -Level Muted -Message "Run 'sps uninstall' to remove it."

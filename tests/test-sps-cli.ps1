@@ -159,6 +159,9 @@ Set-Content -LiteralPath $env:SPS_ARGUMENT_SHAPE_RESULT -Value $Value -Encoding 
 	Remove-Module SuperpowerShell -Force
 	$installedToolkitRoot = Join-Path $temporaryRoot 'installed-toolkit'
 	$installedModuleRoot = Join-Path $temporaryRoot 'isolated/installed-modules'
+	$originalUserFile = Join-Path $installedToolkitRoot 'notes.txt'
+	$null = New-Item -ItemType Directory -Path $installedToolkitRoot
+	Set-Content -LiteralPath $originalUserFile -Value 'preserve before install'
 	& (Join-Path $repoRoot 'windows/cli/install-sps.ps1') `
 		-ToolkitRoot $installedToolkitRoot `
 		-ModuleRoot $installedModuleRoot `
@@ -195,9 +198,50 @@ foreach ($arguments in @(@('--no-animation', '--no-color'), @('status', '--no-an
 	Assert-SpsCondition -Condition (Test-Path -LiteralPath $installedManifest -PathType Leaf) -Message 'The SPS uninstall preview removed the module.'
 	Assert-SpsCondition -Condition (Test-Path -LiteralPath $installedToolkitRoot -PathType Container) -Message 'The SPS uninstall preview removed the toolkit.'
 
+	$modifiedFile = Join-Path $installedToolkitRoot 'windows/README.md'
+	Set-Content -LiteralPath $modifiedFile -Value 'operator edit'
+	$addedModuleFile = Join-Path (Split-Path $installedManifest) 'keep.txt'
+	Set-Content -LiteralPath $addedModuleFile -Value 'added after installation'
 	sps uninstall --yes --no-animation --no-color
 	Assert-SpsCondition -Condition (-not (Test-Path -LiteralPath $installedManifest)) -Message 'The SPS uninstaller did not remove the module.'
-	Assert-SpsCondition -Condition (-not (Test-Path -LiteralPath $installedToolkitRoot)) -Message 'The SPS uninstaller did not remove the managed toolkit.'
+	Assert-SpsCondition (!(Test-Path (Join-Path $installedToolkitRoot 'script-style/tool-runtime.ps1'))) 'Matching owned toolkit files must be removed'
+	Assert-SpsCondition ((Get-Content $originalUserFile -Raw).Trim() -eq 'preserve before install') 'Uninstall must preserve pre-existing files'
+	Assert-SpsCondition ((Get-Content $modifiedFile -Raw).Trim() -eq 'operator edit') 'Uninstall must preserve modified files'
+	Assert-SpsCondition (Test-Path -LiteralPath $addedModuleFile) 'Module uninstall must preserve files added by the user'
+
+	# A second destination may fail after the first payload has been refreshed.
+	# Exercise the real transaction and assert that the original bytes and receipt return.
+	Import-Module (Join-Path $repoRoot 'windows/cli/SuperpowerShell/InstallOwnership.psm1') -Force
+	$stage = Join-Path $temporaryRoot 'receipt-stage'
+	$first = Join-Path $temporaryRoot 'receipt-first'
+	$collision = Join-Path $temporaryRoot 'receipt-collision'
+	$null = New-Item -ItemType Directory -Path $stage,$collision
+	Set-Content (Join-Path $stage 'payload.txt') 'original'
+	Invoke-SpsInstallTransaction { param($tx) Install-SpsOwnedPayload $tx $first $first $stage }
+	$originalReceipt = (Get-FileHash (Join-Path $first '.sps-install-receipt.json')).Hash
+	Set-Content (Join-Path $stage 'payload.txt') 'upgrade'
+	Set-Content (Join-Path $collision 'payload.txt') 'user file'
+	try {
+		Invoke-SpsInstallTransaction {
+			param($tx)
+			Install-SpsOwnedPayload $tx $first $first $stage
+			Install-SpsOwnedPayload $tx $collision $first $stage
+		}
+		throw 'Expected the unowned-file collision to block installation'
+	}
+	catch { if ($_ -notmatch 'outside this installation') { throw } }
+	Assert-SpsCondition ((Get-Content (Join-Path $first 'payload.txt')) -eq 'original') 'A failed upgrade changed the previous payload'
+	Assert-SpsCondition ((Get-FileHash (Join-Path $first '.sps-install-receipt.json')).Hash -eq $originalReceipt) 'A failed upgrade changed the previous receipt'
+	Assert-SpsCondition ((Get-Content (Join-Path $collision 'payload.txt')) -eq 'user file') 'A failed upgrade changed an unowned file'
+	try {
+		Invoke-SpsInstallTransaction { param($tx) Remove-SpsOwnedPayload $tx $first $collision }
+		throw 'Expected a different module version to be refused'
+	}
+	catch { if ($_ -notmatch 'different root or module version') { throw } }
+	Invoke-SpsInstallTransaction { param($tx) Install-SpsOwnedPayload $tx $first $first $stage }
+	Assert-SpsCondition ((Get-Content (Join-Path $first 'payload.txt')) -eq 'upgrade') 'Retry must upgrade the owned payload'
+	Invoke-SpsInstallTransaction { param($tx) Remove-SpsOwnedPayload $tx $first $first }
+	Assert-SpsCondition (!(Test-Path $first)) 'A clean installer-created directory must be removed'
 
 	# External Toolkit Preservation
 	# A SkipToolkitCopy install may point at a shared or source-controlled tree;
