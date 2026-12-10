@@ -312,8 +312,8 @@ foreach ($file in $powerShellTools) {
 	}
 }
 
-if ($discoverableWindowsTools.Count -ne 120) {
-	Add-ConventionFailure "Standalone catalog parity changed: expected 120 discoverable tools, found $($discoverableWindowsTools.Count)."
+if ($discoverableWindowsTools.Count -ne 121) {
+	Add-ConventionFailure "Standalone catalog parity changed: expected 121 discoverable tools, found $($discoverableWindowsTools.Count)."
 }
 
 $duplicateCommands = @($discoverableWindowsTools | Group-Object BaseName | Where-Object Count -GT 1)

@@ -46,6 +46,7 @@ done
 
 lin_prepare_output_paths "$OUTPUT_DIR" "$REPORT_CSV" "$REPORT_JSON"
 mkdir -p "$OUTPUT_DIR"
+ARTIFACT_DIR="$(mktemp -d "$OUTPUT_DIR/artifacts.XXXXXXXX")"
 TMP_RESULTS="$(mktemp)"
 trap 'rm -f "$TMP_RESULTS"' EXIT
 
@@ -69,19 +70,23 @@ run_json_csv_script() {
   shift
   local script_name="$(basename "$script_path")"
   local stem="${script_name%.sh}"
-  local output_json="$OUTPUT_DIR/${stem}.json"
-  local output_csv="$OUTPUT_DIR/${stem}.csv"
+  local output_json="$ARTIFACT_DIR/${stem}.json"
+  local output_csv="$ARTIFACT_DIR/${stem}.csv"
 
   if [[ ! -f "$script_path" ]]; then
-    add_result "$script_path" "SKIPPED" "$output_json" "$output_csv" "Script not present in repository"
+    add_result "$script_path" "ERROR" "$output_json" "$output_csv" "Required script is absent"
     return 0
   fi
 
   lin_log_info "Running $script_name"
   if bash "$script_path" --output-json "$output_json" --output-csv "$output_csv" "$@"; then
-    add_result "$script_path" "OK" "$output_json" "$output_csv" "Completed successfully"
+    if [[ -s "$output_json" && -s "$output_csv" && -f "$output_json" && -f "$output_csv" ]]; then
+      add_result "$script_path" "OK" "$output_json" "$output_csv" "Completed successfully"
+    else
+      add_result "$script_path" "ERROR" "$output_json" "$output_csv" "Required current-run artifact is missing or empty"
+    fi
   else
-    add_result "$script_path" "ERROR" "$output_json" "$output_csv" "Execution failed"
+    add_result "$script_path" "ERROR" "$output_json" "$output_csv" "Execution failed (exit $?)"
   fi
 }
 

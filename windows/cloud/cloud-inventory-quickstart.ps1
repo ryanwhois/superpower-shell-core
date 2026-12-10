@@ -1,36 +1,42 @@
-﻿<#
+<#
 .SYNOPSIS
-    Quickstart: Run all cloud inventory scripts for a fast overview.
+    Export selected provider inventories into a new run directory.
 .DESCRIPTION
-    Runs all inventory scripts in the cloud folder and summarizes results.
+    Inspects AWS EC2, Azure resources and GCP compute instances through their installed CLIs.
+    Each selected provider has an explicit scope and a separate JSON receipt.
+.PARAMETER Provider
+    One or more providers to inspect: AWS, Azure or GCP.
+.PARAMETER AwsProfile
+    AWS CLI profile for the selected account.
+.PARAMETER AwsRegion
+    EC2 region to inspect.
+.PARAMETER SubscriptionId
+    Azure subscription GUID to inspect.
+.PARAMETER ResourceGroup
+    Optional group within the selected Azure subscription.
+.PARAMETER Project
+    Google Cloud project ID to inspect.
+.PARAMETER OutputDirectory
+    A new directory for this run. By default a unique directory is created under the SPS output root.
 #>
+[CmdletBinding()]
+param(
+    [Alias('Providers')][ValidateSet('AWS','Azure','GCP')][string[]]$Provider,
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$')][string]$AwsProfile,
+    [ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)+$')][string]$AwsRegion,
+    [guid]$SubscriptionId = [guid]::Empty,
+    [ValidatePattern('^[\p{L}\p{Nd}_.-]+$')][string]$ResourceGroup,
+    [ValidatePattern('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')][string]$Project,
+    [string]$OutputDirectory
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
 $toolRuntimePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../script-style/tool-runtime.ps1'))
-if (-not (Test-Path -LiteralPath $toolRuntimePath -PathType Leaf)) {
-	throw "Shared tool runtime not found: $toolRuntimePath"
-}
+if (-not (Test-Path -LiteralPath $toolRuntimePath -PathType Leaf)) { throw "Shared tool runtime not found: $toolRuntimePath" }
 . (Resolve-Path -LiteralPath $toolRuntimePath)
+. (Join-Path (Split-Path -Parent $toolRuntimePath) 'cloud-inventory.ps1')
+if (-not $OutputDirectory) { $OutputDirectory = Resolve-SpsToolOutputPath -RelativePath ("cloud-inventory/" + [guid]::NewGuid().ToString('N')) }
 Initialize-SpsTool -ScriptPath $PSCommandPath
-
-$commandNames = if ($SpsPackagedMode) {
-	@(Get-SpsPackagedToolCatalog | Where-Object {
-		$_.category -ieq 'cloud' -and $_.name -notmatch '(?:suite|quickstart)$'
-	} | Sort-Object name | ForEach-Object name)
-}
-else {
-	@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File | Where-Object {
-		$_.BaseName -notmatch '(?:suite|quickstart)$'
-	} | Sort-Object BaseName | ForEach-Object BaseName)
-}
-
-foreach ($commandName in $commandNames) {
-	$commandPath = Resolve-SpsToolCommand -Name $commandName -Category 'cloud'
-	Write-Host "Running $commandName ..."
-	& $commandPath
-	if ($SpsPackagedMode -and $LASTEXITCODE -ne 0) {
-		throw "Packaged child command '$commandName' exited with code $LASTEXITCODE."
-	}
-}
-Write-Host 'Cloud inventory quickstart complete.'
+$inventory = Invoke-SpsScopedCloudInventory -Provider $Provider -AwsProfile $AwsProfile -AwsRegion $AwsRegion -SubscriptionId $SubscriptionId -ResourceGroup $ResourceGroup -Project $Project -Directory $OutputDirectory
+$inventory
+if ($inventory.Status -ne 'Completed') { throw "Cloud inventory $($inventory.Status). See $OutputDirectory/inventory.json." }

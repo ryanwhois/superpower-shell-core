@@ -19,7 +19,7 @@ $tools = @(
             Sort-Object FullName
 )
 
-Assert-SpsEqual -Actual $tools.Count -Expected 120 -Message 'The SPS discovery catalog changed without updating its command-contract acceptance count'
+Assert-SpsEqual -Actual $tools.Count -Expected 121 -Message 'The SPS discovery catalog changed without updating its command-contract acceptance count'
 
 $duplicateNames = @($tools | Group-Object BaseName | Where-Object Count -GT 1)
 Assert-SpsEqual -Actual $duplicateNames.Count -Expected 0 -Message "Discoverable command names must be unique: $(@($duplicateNames | ForEach-Object Name) -join ', ')"

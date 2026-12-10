@@ -48,6 +48,8 @@ public sealed partial class MainWindow : Window
 	private bool _hasLoaded;
 	private bool _inputsAreValid = true;
 	private bool _buildingParameterForm;
+	private ComboBox? _setSelector;
+	private string? SelectedParameterSet => _setSelector?.SelectedItem is ComboBoxItem { Tag: string name } ? name : null;
 	private string _commandPreview = string.Empty;
 	private SpsRunHistoryItem? _displayedRun;
 	private CommandSortMode _sortMode = CommandSortMode.Name;
@@ -803,6 +805,7 @@ public sealed partial class MainWindow : Window
 		CommandPathText.Text = selected.RelativePath;
 
 		_buildingParameterForm = true;
+		_setSelector = null;
 		ParametersPanel.Children.Clear();
 		_parameterInputs.Clear();
 		RawArgsTextBox.Text = string.Empty;
@@ -823,6 +826,22 @@ public sealed partial class MainWindow : Window
 				.Select(name => selected.ParameterDetails.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
 					?? new SpsParameter { Name = name, TypeName = "string" })
 				.OrderByDescending(p => p.IsMandatory).ThenBy(p => p.Name);
+			var setNames = selected.ParameterDetails.SelectMany(p => p.ParameterSets).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n).ToArray();
+			if (setNames.Length > 0)
+			{
+				_setSelector = new ComboBox { Header = "Parameter set", HorizontalAlignment = HorizontalAlignment.Stretch };
+				_setSelector.Items.Add(new ComboBoxItem { Content = "Automatic" });
+				foreach (var set in setNames) _setSelector.Items.Add(new ComboBoxItem { Content = set, Tag = set });
+				_setSelector.SelectedIndex = 0;
+				_setSelector.SelectionChanged += (_, _) =>
+				{
+					foreach (var field in selected.ParameterDetails)
+						if (_parameterInputs.TryGetValue(field.Name, out var input) && input.Parent is FrameworkElement section)
+							section.Visibility = FieldInSelectedSet(field) ? Visibility.Visible : Visibility.Collapsed;
+					ValidateInputs();
+				};
+				ParametersPanel.Children.Add(_setSelector);
+			}
 			foreach (var parameter in descriptors)
 			{
 				AddParameterInput(parameter);
@@ -841,9 +860,11 @@ public sealed partial class MainWindow : Window
 	{
 		var section = new StackPanel { Spacing = 4 };
 		var label = $"-{parameter.Name} · {parameter.TypeName}{(parameter.IsMandatory ? " · required" : string.Empty)}";
+		if (parameter.ParameterSets.Count > 0) label += " · " + string.Join(", ", parameter.ParameterSets);
+		if (parameter.RequiredInSets.Count > 0) label += " · required in " + string.Join(", ", parameter.RequiredInSets);
 		Control input;
 		if (parameter.IsSwitch || parameter.TypeName.Equals("bool", StringComparison.OrdinalIgnoreCase)
-			|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase) || parameter.ValidateSet.Count > 0)
+			|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase) || (parameter.ValidateSet.Count > 0 && !parameter.IsArray))
 		{
 			var choices = new ComboBox { Header = label, HorizontalAlignment = HorizontalAlignment.Stretch };
 			choices.Items.Add(new ComboBoxItem { Content = "Use command default", Tag = null });
@@ -860,7 +881,8 @@ public sealed partial class MainWindow : Window
 			var text = new TextBox
 			{
 				Header = label,
-				PlaceholderText = parameter.IsMandatory ? "Enter a required value" : "Leave empty to use command default",
+				AcceptsReturn = parameter.IsArray,
+				PlaceholderText = parameter.IsArray ? "One literal value per line" : parameter.PathKind.Length > 0 ? $"Enter {parameter.PathKind.ToLowerInvariant()} path" : parameter.IsMandatory ? "Enter a required value" : "Leave empty to use command default",
 				Style = (Style)Application.Current.Resources["ParameterInputStyle"]
 			};
 			text.TextChanged += (_, _) => ValidateInputs();
@@ -870,6 +892,33 @@ public sealed partial class MainWindow : Window
 		AutomationProperties.SetHelpText(input, parameter.Description);
 		_parameterInputs[parameter.Name] = input;
 		section.Children.Add(input);
+		if (input is TextBox pathInput && !parameter.IsArray && parameter.PathKind.Length > 0)
+		{
+			var choosePath = new Button { Content = $"Choose {parameter.PathKind.ToLowerInvariant()}…" };
+			AutomationProperties.SetName(choosePath, $"Choose path for {parameter.Name}");
+			choosePath.Click += async (_, _) =>
+			{
+				if (_isBusy) return;
+				try
+				{
+					var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+					if (parameter.PathKind == "Directory")
+					{
+						var picker = new Windows.Storage.Pickers.FolderPicker();
+						picker.FileTypeFilter.Add("*"); WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+						if (await picker.PickSingleFolderAsync() is { } folder) pathInput.Text = folder.Path;
+					}
+					else
+					{
+						var picker = new Windows.Storage.Pickers.FileOpenPicker();
+						picker.FileTypeFilter.Add("*"); WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+						if (await picker.PickSingleFileAsync() is { } file) pathInput.Text = file.Path;
+					}
+				}
+				catch (Exception ex) { ShowOperation("Path unavailable", ex.Message, InfoBarSeverity.Warning); }
+			};
+			section.Children.Add(choosePath);
+		}
 		if (!string.IsNullOrWhiteSpace(parameter.Description))
 		{
 			section.Children.Add(new TextBlock { Text = parameter.Description, TextWrapping = TextWrapping.Wrap,
@@ -884,11 +933,15 @@ public sealed partial class MainWindow : Window
 	}
 
 	/// <summary>Omission is distinct from a literal false value; text is forwarded without trimming.</summary>
+	private bool FieldInSelectedSet(SpsParameter field) =>
+		SelectedParameterSet is not string set || field.ParameterSets.Count == 0 || field.ParameterSets.Contains(set, StringComparer.OrdinalIgnoreCase);
+
 	private Dictionary<string, string> ReadParameterValues()
 	{
 		var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var pair in _parameterInputs)
 		{
+			if (pair.Value.Parent is FrameworkElement { Visibility: Visibility.Collapsed }) continue;
 			if (pair.Value is TextBox text && text.Text.Length > 0) values[pair.Key] = text.Text;
 			else if (pair.Value is ComboBox choice && choice.SelectedItem is ComboBoxItem { Tag: string value }) values[pair.Key] = value;
 		}
@@ -1008,7 +1061,13 @@ public sealed partial class MainWindow : Window
 
 		try
 		{
-			var runResult = await _bridge.RunToolAsync(command, parameterValues, rawArgs, cancellationToken);
+			var live = new RunOutput();
+			var outputTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+			outputTimer.Tick += (_, _) => { OutputTextBox.Text = live.Output; ErrorTextBox.Text = live.Error; };
+			outputTimer.Start();
+			SpsRunResult runResult;
+			try { runResult = await _bridge.RunToolAsync(command, parameterValues, rawArgs, cancellationToken, live); }
+			finally { outputTimer.Stop(); }
 			_monitoring.AddBreadcrumb(
 				"sps.command",
 				"SPS command completed.",
@@ -1018,8 +1077,11 @@ public sealed partial class MainWindow : Window
 					["command"] = command.Name,
 					["exit_code"] = runResult.ExitCode.ToString()
 				});
+			var displayOutput = runResult.Output;
+			if (command.Name == "compare-investigations" && runResult.Success && parameterValues.TryGetValue("OutputJson", out var comparisonPath))
+				displayOutput = FormatComparison(comparisonPath);
 			InvocationText.Text = preview;
-			OutputTextBox.Text = string.IsNullOrWhiteSpace(runResult.Output) ? "(no output)" : runResult.Output;
+			OutputTextBox.Text = string.IsNullOrWhiteSpace(displayOutput) ? "(no output)" : displayOutput;
 			ErrorTextBox.Text = runResult.Error;
 			ExitCodeText.Text = $"Exit code: {runResult.ExitCode}";
 			_displayedRun = new SpsRunHistoryItem
@@ -1031,14 +1093,34 @@ public sealed partial class MainWindow : Window
 				RawArguments = rawText,
 				UseWhatIf = useWhatIf,
 				DurationSeconds = timer.Elapsed.TotalSeconds,
-				Output = string.IsNullOrWhiteSpace(runResult.Output) ? "(no output)" : runResult.Output,
+				Output = string.IsNullOrWhiteSpace(displayOutput) ? "(no output)" : displayOutput,
 				Error = runResult.Error,
+				Cancelled = runResult.Cancelled,
 				ExitCode = runResult.ExitCode
 			};
 			AddHistory(_displayedRun);
 			AddRecentCommand(command.Name);
+			if (command.Name == "run-windows-quick-triage" && parameterValues.TryGetValue("Profile", out var profile) && profile == "InvestigateThisPC"
+				&& parameterValues.TryGetValue("OutputDirectory", out var directory))
+			{
+				var manifest = Path.Combine(directory, "investigation.json");
+				if (runResult.Cancelled && directory == _guidedDirectory && !File.Exists(manifest))
+				{
+					Directory.CreateDirectory(directory);
+					using var early = new FileStream(manifest, FileMode.CreateNew, FileAccess.Write);
+					System.Text.Json.JsonSerializer.Serialize(early, new { Profile = "InvestigateThisPC", SchemaVersion = "1.0", RunId = Guid.NewGuid(), Status = "Cancelled", StartedAt = startedAt, EndedAt = DateTimeOffset.UtcNow, Steps = Array.Empty<object>() });
+				}
+				if (File.Exists(manifest))
+				{
+					var report = InvestigationReport.Open(manifest);
+					if (runResult.Cancelled && directory == _guidedDirectory && report.Status == "Incomplete")
+						await File.WriteAllTextAsync(Path.Combine(directory, report.RunId + ".cancelled"), "");
+					_guidedDirectory = null;
+					await InspectInvestigationAsync(manifest);
+				}
+			}
 
-			var suffix = runResult.ExitCode == 0 ? "Completed successfully." : "Completed with errors.";
+			var suffix = runResult.Cancelled ? "Cancelled. Partial output retained." : runResult.ExitCode == 0 ? "Completed successfully." : "Completed with errors.";
 			ShowOperation("Run finished", suffix, runResult.ExitCode == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
 		}
 		catch (OperationCanceledException)
@@ -1089,6 +1171,12 @@ public sealed partial class MainWindow : Window
 		try
 		{
 			var arguments = ReadAdvancedArguments();
+			if (SelectedParameterSet is string set && _selectedCommand is not null && arguments.Count == 0)
+			{
+				var values = ReadParameterValues();
+				var missing = _selectedCommand.ParameterDetails.Where(p => p.RequiredInSets.Contains(set, StringComparer.OrdinalIgnoreCase) && !values.ContainsKey(p.Name));
+				foreach (var field in missing) throw new InvalidOperationException($"Provide -{field.Name} for the {set} parameter set.");
+			}
 			_commandPreview = _selectedCommand is null ? string.Empty
 				: CommandInvocationBuilder.FormatPowerShell(CommandInvocationBuilder.Build(_selectedCommand, ReadParameterValues(), arguments));
 			CommandPreviewText.Text = _commandPreview.Length == 0 ? "Select a command to configure it." : _commandPreview;
@@ -1135,6 +1223,9 @@ public sealed partial class MainWindow : Window
 		BusyRing.IsActive = isBusy;
 		UpdateRunButtonState();
 		RefreshButton.IsEnabled = !isBusy;
+		InvestigateButton.IsEnabled = !isBusy;
+		OpenInvestigationButton.IsEnabled = !isBusy;
+		CompareInvestigationsButton.IsEnabled = !isBusy;
 		CancelButton.IsEnabled = isBusy && _runCancellationTokenSource is not null;
 		CancelRunButton.IsEnabled = CancelButton.IsEnabled;
 		CommandList.IsEnabled = !isBusy;
@@ -1142,6 +1233,7 @@ public sealed partial class MainWindow : Window
 		CategoryCombo.IsEnabled = !isBusy;
 		ClearFiltersButton.IsEnabled = !isBusy;
 		QuickAccessExpander.IsEnabled = !isBusy;
+		if (_setSelector != null) _setSelector.IsEnabled = !isBusy;
 		foreach (var control in _parameterInputs.Values) control.IsEnabled = !isBusy;
 		RawArgsTextBox.IsEnabled = !isBusy;
 		WhatIfCheckBox.IsEnabled = !isBusy;
@@ -1379,7 +1471,9 @@ public sealed class SpsRunHistoryItem
 
 	public string Error { get; init; } = string.Empty;
 
+	public bool Cancelled { get; init; }
+
 	public string TimestampDisplay => Timestamp.ToString("HH:mm:ss");
 
-	public string Display => $"[{ExitCode}] {Command} · {DurationSeconds:F1}s";
+	public string Display => $"[{(Cancelled ? "Cancelled" : ExitCode.ToString())}] {Command} · {DurationSeconds:F1}s";
 }

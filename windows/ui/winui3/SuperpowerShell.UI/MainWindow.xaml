@@ -66,7 +66,10 @@
 					AutomationProperties.Name="Application commands"
 					DefaultLabelPosition="Right"
 					IsOpen="False">
-					<AppBarButton
+					<AppBarButton x:Name="InvestigateButton" Label="Investigate this PC" Icon="Find" Click="Investigate_Click" AutomationProperties.AutomationId="InvestigatePC"/>
+                    <AppBarButton x:Name="CompareInvestigationsButton" Label="Compare investigations" Icon="Switch" Click="CompareInvestigations_Click"/>
+                    <AppBarButton x:Name="OpenInvestigationButton" Label="Open investigation" Icon="OpenFile" Click="OpenInvestigation_Click"/>
+                    <AppBarButton
 						x:Name="RefreshButton"
 						Click="RefreshButton_Click"
 						Icon="Refresh"

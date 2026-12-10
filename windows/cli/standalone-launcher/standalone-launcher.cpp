@@ -418,6 +418,12 @@ int Run(int argc, wchar_t* argv[]) {
     RequireCatalogMember(catalogPath, scriptPath);
     RequireCatalogMember(catalogPath, runtimePath);
     RequireCatalogMember(catalogPath, toolRuntimePath);
+    for (const auto* support : {L"branding.ps1", L"extension-runtime.ps1", L"cloud-inventory.ps1", L"local-investigation.ps1"}) {
+        RequireCatalogMember(catalogPath, packageRoot / L"script-style" / support);
+    }
+    for (const auto* support : {L"SuperpowerShell.Peripherals.psd1", L"SuperpowerShell.Peripherals.psm1"}) {
+        RequireCatalogMember(catalogPath, packageRoot / L"windows" / L"peripherals" / support);
+    }
     RequireHash(executablePath, launcherHash, "Launcher");
     RequireHash(scriptPath, scriptHash, "Script");
     RequireHash(runtimePath, runtimeHash, "Portable PowerShell runtime");

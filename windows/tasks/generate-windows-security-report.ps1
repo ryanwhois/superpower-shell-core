@@ -183,7 +183,9 @@ $suite = Get-JsonArtifact -Path $suiteJsonPath
 $bundleManifest = Get-JsonArtifact -Path $bundleManifestPath
 $logonFailures = Get-JsonArtifact -Path $logonJsonPath
 
+$reportPaths = @($OutputJson, $OutputCsv, $OutputMarkdown) | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_) }
 $allArtifacts = Get-ChildItem -LiteralPath $InputDirectory -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notin $reportPaths } |
 	Where-Object { $_.Extension -in @('.json', '.csv') } |
 	Sort-Object FullName
 

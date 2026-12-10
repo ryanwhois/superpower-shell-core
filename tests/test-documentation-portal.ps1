@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Validate documentation source and generated static-site contracts.
 .DESCRIPTION
@@ -109,6 +109,7 @@ foreach ($retiredMarker in @('docs/site/', 'template-content.json', 'content-man
 	}
 }
 
+if ($RequireBuild) { & (Join-Path $docsRoot '.vitepress/build-command-reference.ps1') -Check }
 $rootReadme = Get-Content -LiteralPath (Join-Path $repoRoot 'README.md') -Raw
 foreach ($marker in @('toolbox-documentation-portal', 'github-pages-deployment', 'repository-review', 'npm.cmd run docs:build')) {
 	if (-not $rootReadme.Contains($marker, [StringComparison]::OrdinalIgnoreCase)) {
@@ -117,7 +118,7 @@ foreach ($marker in @('toolbox-documentation-portal', 'github-pages-deployment',
 }
 
 $deploymentWorkflow = Get-Content -LiteralPath $deploymentWorkflowPath -Raw
-foreach ($marker in @('workflow_dispatch:', 'DOCS_BASE: /superpower-shell/', 'actions/upload-pages-artifact@v3', 'actions/deploy-pages@v4')) {
+foreach ($marker in @('workflow_dispatch:', 'DOCS_BASE: /superpower-shell-core/', 'actions/upload-pages-artifact@v3', 'actions/deploy-pages@v4')) {
 	if (-not $deploymentWorkflow.Contains($marker, [StringComparison]::Ordinal)) {
 		throw "Pages workflow is missing: $marker"
 	}

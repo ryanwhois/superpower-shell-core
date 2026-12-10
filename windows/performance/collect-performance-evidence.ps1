@@ -52,43 +52,56 @@ function Get-SafeValue {
 	catch { return $Default }
 }
 
+function Get-SampleValue($Record, [string]$Property, [double]$Scale = 1) {
+	if ($null -eq $Record) { return $null }
+	$field = $Record.PSObject.Properties[$Property]
+	if ($null -eq $field -or $null -eq $field.Value) { return $null }
+	return [math]::Round([double]$field.Value * $Scale, 2)
+}
+
 function Get-SystemSnapshot {
-	$processor = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
-	$memory = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
-	$os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
-	$disk = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction SilentlyContinue
-	$network = @(Get-CimInstance -ClassName Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction SilentlyContinue)
-	$processes = @(Get-Process -ErrorAction SilentlyContinue)
-
-	$totalMemoryKB = [double]$os.TotalVisibleMemorySize
-	$freeMemoryKB = [double]$os.FreePhysicalMemory
-	$physicalMemoryPercent = if ($totalMemoryKB -gt 0) {
-		(($totalMemoryKB - $freeMemoryKB) / $totalMemoryKB) * 100
+	$queryErrors = @()
+	$processor = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue -ErrorVariable +queryErrors
+	$memory = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory -ErrorAction SilentlyContinue -ErrorVariable +queryErrors
+	$os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction SilentlyContinue -ErrorVariable +queryErrors
+	$disk = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction SilentlyContinue -ErrorVariable +queryErrors
+	$network = @(Get-CimInstance -ClassName Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction SilentlyContinue -ErrorVariable +queryErrors)
+	$processes = @(Get-Process -ErrorAction SilentlyContinue -ErrorVariable +queryErrors)
+	$totalMemoryKB = Get-SampleValue $os 'TotalVisibleMemorySize'
+	$freeMemoryKB = Get-SampleValue $os 'FreePhysicalMemory'
+	$networkMbps = if ($network.Count) {
+		$rates = @(foreach ($adapter in $network) { Get-SampleValue $adapter 'BytesTotalPersec' })
+		if (@($rates | Where-Object { $null -ne $_ }).Count -eq $network.Count) {
+			[math]::Round((($rates | Measure-Object -Sum).Sum * 8 / 1MB), 2)
+		}
 	}
-	else { 0 }
-
-	$networkBytesPerSecond = ($network | Measure-Object -Property BytesTotalPersec -Sum).Sum
-	if ($null -eq $networkBytesPerSecond) { $networkBytesPerSecond = 0 }
-
-	[PSCustomObject]@{
-		TimestampUtc          = (Get-Date).ToUniversalTime().ToString('o')
-		CpuPercent            = [math]::Round([double]$processor.PercentProcessorTime, 2)
-		PhysicalMemoryPercent = [math]::Round($physicalMemoryPercent, 2)
-		CommitPercent         = [math]::Round([double]$memory.PercentCommittedBytesInUse, 2)
-		AvailableMemoryMB     = [math]::Round($freeMemoryKB / 1KB, 2)
-		PagedPoolMB           = [math]::Round(([double]$memory.PoolPagedBytes / 1MB), 2)
-		NonPagedPoolMB        = [math]::Round(([double]$memory.PoolNonpagedBytes / 1MB), 2)
-		PageReadsPerSecond    = [math]::Round([double]$memory.PageReadsPersec, 2)
-		PageWritesPerSecond   = [math]::Round([double]$memory.PageWritesPersec, 2)
-		DiskActivePercent     = if ($null -ne $disk) { [math]::Round([double]$disk.PercentDiskTime, 2) } else { 0 }
-		DiskQueueLength       = if ($null -ne $disk) { [math]::Round([double]$disk.CurrentDiskQueueLength, 2) } else { 0 }
-		DiskReadMBps          = if ($null -ne $disk) { [math]::Round(([double]$disk.DiskReadBytesPersec / 1MB), 2) } else { 0 }
-		DiskWriteMBps         = if ($null -ne $disk) { [math]::Round(([double]$disk.DiskWriteBytesPersec / 1MB), 2) } else { 0 }
-		NetworkMbps           = [math]::Round((([double]$networkBytesPerSecond * 8) / 1MB), 2)
-		ProcessCount          = $processes.Count
-		ThreadCount           = [int](($processes | ForEach-Object { $_.Threads.Count } | Measure-Object -Sum).Sum)
-		HandleCount           = [int](($processes | Measure-Object -Property HandleCount -Sum).Sum)
+	$snapshot = [PSCustomObject]@{
+		TimestampUtc          = [DateTimeOffset]::UtcNow.ToString('o')
+		CpuPercent            = Get-SampleValue $processor 'PercentProcessorTime'
+		PhysicalMemoryPercent = if ($totalMemoryKB -gt 0 -and $null -ne $freeMemoryKB) { [math]::Round((1 - $freeMemoryKB / $totalMemoryKB) * 100, 2) }
+		CommitPercent         = Get-SampleValue $memory 'PercentCommittedBytesInUse'
+		AvailableMemoryMB     = Get-SampleValue $os 'FreePhysicalMemory' (1 / 1KB)
+		PagedPoolMB           = Get-SampleValue $memory 'PoolPagedBytes' (1 / 1MB)
+		NonPagedPoolMB        = Get-SampleValue $memory 'PoolNonpagedBytes' (1 / 1MB)
+		PageReadsPerSecond    = Get-SampleValue $memory 'PageReadsPersec'
+		PageWritesPerSecond   = Get-SampleValue $memory 'PageWritesPersec'
+		DiskActivePercent     = Get-SampleValue $disk 'PercentDiskTime'
+		DiskQueueLength       = Get-SampleValue $disk 'CurrentDiskQueueLength'
+		DiskReadMBps          = Get-SampleValue $disk 'DiskReadBytesPersec' (1 / 1MB)
+		DiskWriteMBps         = Get-SampleValue $disk 'DiskWriteBytesPersec' (1 / 1MB)
+		NetworkMbps           = $networkMbps
+		ProcessCount          = if ($processes.Count) { $processes.Count }
+		ThreadCount           = if ($processes.Count) { ($processes | ForEach-Object { $_.Threads.Count } | Measure-Object -Sum).Sum }
+		HandleCount           = if ($processes.Count) { ($processes | Measure-Object -Property HandleCount -Sum).Sum }
 	}
+	$metrics = @($snapshot.PSObject.Properties | Where-Object Name -ne 'TimestampUtc')
+	$missing = @($metrics | Where-Object { $null -eq $_.Value } | ForEach-Object Name)
+	$denied = @($queryErrors | Where-Object { $_.Exception -is [UnauthorizedAccessException] -or $_.CategoryInfo.Category -in 'PermissionDenied','SecurityError' })
+	$status = if (-not $missing.Count -and -not $queryErrors.Count) { 'Completed' }
+		elseif ($missing.Count -lt $metrics.Count) { 'Partial' }
+		elseif ($denied.Count -and $denied.Count -eq $queryErrors.Count) { 'Denied' } else { 'Failed' }
+	$snapshot | Add-Member -NotePropertyName Availability -NotePropertyValue ([pscustomobject]@{Status=$status; UnavailableMetrics=$missing})
+	return $snapshot
 }
 
 function Get-ProcessSnapshot {
@@ -101,13 +114,11 @@ function Get-ProcessSnapshot {
 
 	$rows = foreach ($process in @(Get-Process -ErrorAction SilentlyContinue)) {
 		$id = [int]$process.Id
-		$cpuSeconds = [double](Get-SafeValue { $process.TotalProcessorTime.TotalSeconds } 0)
-		$previousCpu = if ($PreviousCpuSeconds.ContainsKey($id)) { [double]$PreviousCpuSeconds[$id] } else { $cpuSeconds }
-		$cpuDelta = [math]::Max(0, $cpuSeconds - $previousCpu)
-		$cpuPercent = if ($ElapsedSeconds -gt 0 -and $LogicalProcessorCount -gt 0) {
-			($cpuDelta / ($ElapsedSeconds * $LogicalProcessorCount)) * 100
+		$cpuSeconds = Get-SafeValue { $process.TotalProcessorTime.TotalSeconds }
+		$previousCpu = $PreviousCpuSeconds[$id]
+		$cpuPercent = if ($null -ne $previousCpu -and $null -ne $cpuSeconds -and $cpuSeconds -ge $previousCpu -and $ElapsedSeconds -gt 0 -and $LogicalProcessorCount -gt 0) {
+			[math]::Round((($cpuSeconds - $previousCpu) / ($ElapsedSeconds * $LogicalProcessorCount)) * 100, 2)
 		}
-		else { 0 }
 
 		$startTimeUtc = Get-SafeValue { $process.StartTime.ToUniversalTime().ToString('o') } ''
 		$path = Get-SafeValue { [string]$process.Path } ''
@@ -120,18 +131,18 @@ function Get-ProcessSnapshot {
 			StartTimeUtc     = $startTimeUtc
 			Path             = $path
 			Company          = $company
-			CpuPercent       = [math]::Round($cpuPercent, 2)
-			WorkingSetMB     = [math]::Round(([double]$process.WorkingSet64 / 1MB), 2)
-			PrivateMemoryMB  = [math]::Round(([double]$process.PrivateMemorySize64 / 1MB), 2)
-			HandleCount      = [int](Get-SafeValue { $process.HandleCount } 0)
-			ThreadCount      = [int](Get-SafeValue { $process.Threads.Count } 0)
-			Responding       = [bool](Get-SafeValue { $process.Responding } $true)
-			CumulativeCpuSec = [math]::Round($cpuSeconds, 2)
+			CpuPercent       = $cpuPercent
+			WorkingSetMB     = Get-SampleValue $process 'WorkingSet64' (1 / 1MB)
+			PrivateMemoryMB  = Get-SampleValue $process 'PrivateMemorySize64' (1 / 1MB)
+			HandleCount      = Get-SafeValue { $process.HandleCount }
+			ThreadCount      = Get-SafeValue { $process.Threads.Count }
+			Responding       = Get-SafeValue { $process.Responding }
+			CumulativeCpuSec = $cpuSeconds
 		}
 	}
 
 	$nextCpu = @{}
-	foreach ($row in $rows) { $nextCpu[[int]$row.ProcessId] = [double]$row.CumulativeCpuSec }
+	foreach ($row in $rows) { $nextCpu[[int]$row.ProcessId] = $row.CumulativeCpuSec }
 
 	# Retain the union of the most relevant processes rather than every idle process.
 	$selected = @(
@@ -147,7 +158,8 @@ function Get-ProcessSnapshot {
 	}
 }
 
-$logicalProcessors = [int](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).NumberOfLogicalProcessors
+$computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue
+$logicalProcessors = Get-SampleValue $computerSystem 'NumberOfLogicalProcessors'
 $sampleTarget = [math]::Max(1, [math]::Floor($DurationSeconds / $IntervalSeconds))
 $systemSamples = [System.Collections.Generic.List[object]]::new()
 $processSamples = [System.Collections.Generic.List[object]]::new()
@@ -157,7 +169,7 @@ $previousCpu = @{}
 
 # Establish a process CPU baseline before the first timed interval.
 foreach ($process in @(Get-Process -ErrorAction SilentlyContinue)) {
-	$previousCpu[[int]$process.Id] = [double](Get-SafeValue { $process.TotalProcessorTime.TotalSeconds } 0)
+	$previousCpu[[int]$process.Id] = Get-SafeValue { $process.TotalProcessorTime.TotalSeconds }
 }
 
 Write-Host "Collecting $sampleTarget performance samples every $IntervalSeconds second(s)..." -ForegroundColor Cyan
@@ -182,11 +194,12 @@ $systemCsv = Join-Path $OutputDirectory 'system-samples.csv'
 $processCsv = Join-Path $OutputDirectory 'process-samples.csv'
 $evidenceJson = Join-Path $OutputDirectory 'performance-evidence.json'
 
-$systemSamples | Export-Csv -Path $systemCsv -NoTypeInformation -Encoding UTF8
+$systemSamples | Select-Object -Property * -ExcludeProperty Availability | Export-Csv -Path $systemCsv -NoTypeInformation -Encoding UTF8
 $processSamples | Export-Csv -Path $processCsv -NoTypeInformation -Encoding UTF8
 
 $evidence = [PSCustomObject]@{
 	SchemaVersion = '1.0'
+	CounterAvailability = 'NullWhenUnavailable'
 	Tool          = 'collect-performance-evidence'
 	GeneratedAt   = (Get-Date).ToUniversalTime().ToString('o')
 	ComputerName  = $env:COMPUTERNAME
@@ -194,7 +207,7 @@ $evidence = [PSCustomObject]@{
 		OperatingSystem      = [Environment]::OSVersion.VersionString
 		PowerShellVersion    = $PSVersionTable.PSVersion.ToString()
 		LogicalProcessors    = $logicalProcessors
-		TotalPhysicalMemoryGB = [math]::Round(([double](Get-CimInstance -ClassName Win32_ComputerSystem).TotalPhysicalMemory / 1GB), 2)
+		TotalPhysicalMemoryGB = Get-SampleValue $computerSystem 'TotalPhysicalMemory' (1 / 1GB)
 	}
 	Collection    = [PSCustomObject]@{
 		StartedAtUtc         = $startedAt.ToUniversalTime().ToString('o')

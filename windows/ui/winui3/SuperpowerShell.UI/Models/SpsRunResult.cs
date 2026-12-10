@@ -9,6 +9,8 @@ public sealed class SpsRunResult
 	/// <summary>
 	/// The process exit code. By convention 0 indicates success.
 	/// </summary>
+	public bool Cancelled { get; init; }
+
 	public int ExitCode { get; init; }
 
 	/// <summary>

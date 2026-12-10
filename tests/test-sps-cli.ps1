@@ -143,6 +143,8 @@ Set-Content -LiteralPath $env:SPS_ARGUMENT_SHAPE_RESULT -Value $Value -Encoding 
 	# mutating a real user cache during the test suite.
 	$env:SPS_DISABLE_UPDATE_CHECK = $null
 	[pscustomobject]@{
+		CurrentVersion = $manifestVersion
+		EndpointKey    = [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes((Import-PowerShellDataFile $moduleManifest).PrivateData.SpsUpdate.ApiUri)))
 		State         = 'UpdateAvailable'
 		LatestVersion = '9.0.0'
 		ReleaseUrl    = 'https://example.invalid/sps/9.0.0'
@@ -152,6 +154,32 @@ Set-Content -LiteralPath $env:SPS_ARGUMENT_SHAPE_RESULT -Value $Value -Encoding 
 	$status = sps status --json --no-animation --no-color | ConvertFrom-Json
 	Assert-SpsCondition -Condition ($status.Version -eq $manifestVersion) -Message 'SPS status returned an unexpected installed version.'
 	Assert-SpsCondition -Condition ($status.Update.UpdateAvailable -eq $true) -Message 'SPS status did not surface the cached available update.'
+	$fixtureStatus = & (Get-Module SuperpowerShell) {
+		$previousUri = $env:SPS_UPDATE_API_URI
+		try {
+			$env:SPS_UPDATE_API_URI = 'https://example.invalid/fixture/releases/latest'
+			function Invoke-RestMethod { return @{ tag_name = '1.0.0'; html_url = 'https://example.invalid/fixture/1.0.0' } }
+			$otherFeed = Get-SpsUpdateStatus
+			$cache = Get-Content -LiteralPath $env:SPS_UPDATE_CACHE_PATH -Raw | ConvertFrom-Json
+			$cache.CurrentVersion = '0.1.0'
+			$cache | ConvertTo-Json | Set-Content -LiteralPath $env:SPS_UPDATE_CACHE_PATH
+			$otherInstall = Get-SpsUpdateStatus
+			$env:SPS_UPDATE_API_URI = $null
+			function Invoke-RestMethod {
+				$response = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::NotFound)
+				throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('No releases', $response)
+			}
+			$noRelease = Get-SpsUpdateStatus -Refresh
+			function Invoke-RestMethod { throw 'Fixture offline' }
+			$offline = Get-SpsUpdateStatus -Refresh
+			return @($otherFeed,$otherInstall,$noRelease,$offline)
+		}
+		finally { $env:SPS_UPDATE_API_URI = $previousUri }
+	}
+	Assert-SpsCondition ($fixtureStatus[0].Source -eq 'Live' -and !$fixtureStatus[0].UpdateAvailable) 'A previous feed cache must not control another feed'
+	Assert-SpsCondition ($fixtureStatus[1].Source -eq 'Live') 'A previous installed version must not control the release cache'
+	Assert-SpsCondition ($fixtureStatus[2].State -eq 'NoPublishedRelease') 'An empty public release channel must have a distinct status'
+	Assert-SpsCondition ($fixtureStatus[3].State -eq 'Unavailable') 'A transport failure must remain unavailable'
 	Assert-SpsCondition -Condition ($status.Update.LatestVersion -eq '9.0.0') -Message 'SPS status returned an unexpected latest version.'
 	sps --no-animation --no-color
 	$env:SPS_DISABLE_UPDATE_CHECK = '1'

@@ -2,7 +2,13 @@
 
 Reviewed on 3 October 2026. The near-term objective is to make the existing Windows and Linux toolkit easier to operate, understand, and verify. The project already has substantial command coverage; the largest immediate gaps are at the boundaries between discovery, configuration, execution, and release packaging.
 
-## Current Milestone: Guided Command Execution
+## Windows investigation candidate
+
+The current workbench adds a guided local investigation, retained partial output, offline artifact previews and comparisons. The PowerShell entry point is `sps run-windows-quick-triage -Profile InvestigateThisPC`. The [workbench guide](./command-workbench.md) describes the operator journey. The [release process](./release-process.md) describes how to build a candidate from a selected commit.
+
+Release qualification tracks the CLI, portable desktop, standalone tools and Linux archive separately. The desktop gate includes a clean standard-user Windows machine, cancellation and offline reopen/export. Signing and MSIX lifecycle testing are separate milestones.
+
+## Previous milestone: guided command execution
 
 The implementation scope for this milestone is:
 
@@ -31,7 +37,7 @@ The full standalone-package acceptance tier, live administration tests, signed M
 
 The next completed source-separation milestone is documented in the [private tools guide](./private-tools.md). Public release remains gated by the [release review](./public-release-review.md), including the existing private Git history and prior artifacts. The original counts above are historical milestone evidence.
 
-## Prioritized Next Milestones
+## October milestone backlog (historical)
 
 | Priority | Improvement | User Benefit | Completion Evidence |
 | --- | --- | --- | --- |

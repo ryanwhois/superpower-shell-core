@@ -43,7 +43,7 @@ cp "${REPO_ROOT}/THIRD-PARTY-NOTICES.md" "${STAGING_DIR}/payload/THIRD-PARTY-NOT
 
 mkdir -p "${OUTPUT_DIR}"
 tar -C "${STAGING_DIR}/payload" -czf "${OUTPUT_DIR}/${ARCHIVE_NAME}" .
-sha256sum "${OUTPUT_DIR}/${ARCHIVE_NAME}" > "${OUTPUT_DIR}/${ARCHIVE_NAME}.sha256"
+(cd "$OUTPUT_DIR" && sha256sum -- "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256")
 
 echo "Linux package created at ${OUTPUT_DIR}/${ARCHIVE_NAME}"
 echo "Checksum created at ${OUTPUT_DIR}/${ARCHIVE_NAME}.sha256"

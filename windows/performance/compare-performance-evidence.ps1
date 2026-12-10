@@ -40,10 +40,17 @@ function Read-Evidence {
 }
 
 function Get-AverageMetric {
-	param([object[]]$Rows, [string]$Property)
-	$value = ($Rows | Measure-Object -Property $Property -Average).Average
-	if ($null -eq $value) { return 0 }
-	return [math]::Round([double]$value, 2)
+	param($Document, [string]$Property)
+	$values = foreach ($sample in $Document.SystemSamples) {
+		$observed = $sample.PSObject.Properties[$Property]
+		if ($null -eq $observed -or $null -eq $observed.Value -or $observed.Value -is [string]) { return $null }
+		# Older collectors also emitted zero when the optional provider was unavailable.
+		if ($Property -match '^(Disk|Network)' -and $observed.Value -eq 0 -and
+			-not $Document.PSObject.Properties['CounterAvailability']) { return $null }
+		[double]$observed.Value
+	}
+	if (@($Document.SystemSamples).Count -eq 0) { return $null }
+	return [math]::Round(($values | Measure-Object -Average).Average, 2)
 }
 
 $baseline = Read-Evidence -Path $BaselineJson
@@ -61,12 +68,16 @@ $metrics = @(
 
 $higherIsBetter = @('AvailableMemoryMB')
 $rows = foreach ($metric in $metrics) {
-	$before = Get-AverageMetric -Rows @($baseline.SystemSamples) -Property $metric
-	$after = Get-AverageMetric -Rows @($current.SystemSamples) -Property $metric
+	$before = Get-AverageMetric -Document $baseline -Property $metric
+	$after = Get-AverageMetric -Document $current -Property $metric
+	if ($null -eq $before -or $null -eq $after) {
+		[pscustomobject]@{Metric=$metric; BaselineAverage=$before; CurrentAverage=$after; AbsoluteDelta=$null; RelativeDeltaPercent=$null; Assessment='CannotCompare'}
+		continue
+	}
 	$delta = [math]::Round($after - $before, 2)
-	$relativeDelta = if ([math]::Abs($before) -gt 0.001) { [math]::Round(($delta / [math]::Abs($before)) * 100, 2) } else { 0 }
+	$relativeDelta = if ([math]::Abs($before) -gt 0.001) { [math]::Round(($delta / [math]::Abs($before)) * 100, 2) } elseif ($delta -eq 0) { 0 } else { $null }
 	$directionalDelta = if ($higherIsBetter -contains $metric) { -$relativeDelta } else { $relativeDelta }
-	$status = if ($directionalDelta -le -10) { 'Improved' } elseif ($directionalDelta -ge 10) { 'Regressed' } else { 'Stable' }
+	$status = if ($null -eq $relativeDelta) { 'Changed' } elseif ($directionalDelta -le -10) { 'Improved' } elseif ($directionalDelta -ge 10) { 'Regressed' } else { 'Stable' }
 
 	[PSCustomObject]@{
 		Metric               = $metric
@@ -91,6 +102,8 @@ $result = [PSCustomObject]@{
 		SameInterval     = ([int]$baseline.Collection.IntervalSeconds -eq [int]$current.Collection.IntervalSeconds)
 	}
 	Summary       = [PSCustomObject]@{
+		CannotCompare = @($rows | Where-Object Assessment -EQ 'CannotCompare').Count
+		Changed = @($rows | Where-Object Assessment -EQ 'Changed').Count
 		Improved  = @($rows | Where-Object Assessment -EQ 'Improved').Count
 		Regressed = @($rows | Where-Object Assessment -EQ 'Regressed').Count
 		Stable    = @($rows | Where-Object Assessment -EQ 'Stable').Count

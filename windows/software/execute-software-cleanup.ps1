@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Execute approved remediation actions from a Windows software cleanup plan.
 .DESCRIPTION
@@ -38,89 +38,83 @@ if (-not (Test-Path -LiteralPath $toolRuntimePath -PathType Leaf)) {
 if (-not $PSBoundParameters.ContainsKey('PlanJson')) { $PlanJson = Resolve-SpsToolOutputPath -RelativePath 'plan-software-cleanup/windows-software-cleanup-plan.json' }
 Initialize-SpsTool -ScriptPath $PSCommandPath
 
-if (-not (Test-Path $PlanJson)) {
-	throw "Plan file not found: $PlanJson"
+if (-not (Test-Path -LiteralPath $PlanJson -PathType Leaf)) { throw "Plan file not found: $PlanJson" }
+if ($Execute -and $ConfirmToken -ne 'I_UNDERSTAND_THE_RISK') { throw 'Execution requires the confirmation token.' }
+
+$plan = Get-Content -LiteralPath $PlanJson -Raw | ConvertFrom-Json -AsHashtable
+if ($plan.Tool -ne 'plan-software-cleanup' -or $plan.SchemaVersion -notin @('1.0','2.0') -or $plan.Actions -isnot [array]) {
+    throw 'Unrecognised cleanup plan.'
 }
+$legacy = $plan.SchemaVersion -eq '1.0'
+if ($Execute -and $legacy) { throw 'Legacy plans are view-only. Regenerate the plan from saved inventory to execute.' }
+if (-not $legacy -and $plan.Platform -ne 'Windows') { throw 'Expected a Windows cleanup plan.' }
 
-if ($Execute -and $ConfirmToken -ne 'I_UNDERSTAND_THE_RISK') {
-	throw 'Execution blocked: -ConfirmToken I_UNDERSTAND_THE_RISK is required.'
+# Verify every action before dispatch, including actions outside the selected subset.
+$ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($action in $plan.Actions) {
+    if ($action.ActionId -notmatch '^WIN-ACT-[1-9][0-9]*$' -or -not $ids.Add($action.ActionId)) { throw 'Invalid or duplicate action ID.' }
+    if ($legacy) { continue }
+    if ($action.RequiresReview -isnot [bool]) { throw "Invalid review flag for $($action.ActionId)." }
+    switch ($action.ActionType) {
+        'WingetUpgrade' {
+            if ($action.PackageId -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]*\z' -or
+                $action.TargetVersion -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_:-]*\z') { throw 'Invalid package identifier or target version.' }
+            $action.CommandPreview = "winget upgrade --id '$($action.PackageId)' --exact --version '$($action.TargetVersion)'"
+        }
+        'RemoveRegistryEntry' {
+            # Accept a single literal uninstall-key child from the three registry views collected by the inventory.
+            $hive = '(?:HKLM:|HKCU:|(?:Microsoft\.PowerShell\.Core\\)?Registry::HKEY_(?:LOCAL_MACHINE|CURRENT_USER))'
+            if ($action.RegistryPath -notmatch "^$hive\\SOFTWARE\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Uninstall\\(?<leaf>[^\\/:*?\[\]\x00-\x1f]+)\z" -or
+                $Matches.leaf -in @('.','..') -or $Matches.leaf.Trim() -ne $Matches.leaf -or -not $action.RequiresReview) {
+                throw 'Expected a literal uninstall registry key requiring review.'
+            }
+            $action.CommandPreview = "Remove uninstall key '$($action.RegistryPath)'"
+        }
+        'ReviewDuplicates' { $action.CommandPreview = 'Manually review duplicate records' }
+        default { throw "Unsupported operation: $($action.ActionType)" }
+    }
 }
+foreach ($id in $ActionIds) { if (-not $ids.Contains($id)) { throw "Unknown action ID: $id" } }
 
-$plan = Get-Content -Path $PlanJson -Raw | ConvertFrom-Json
-$actions = @($plan.Actions)
-if ($ActionIds -and $ActionIds.Count -gt 0) {
-	$actions = $actions | Where-Object { $ActionIds -contains $_.ActionId }
-}
-else {
-	$actions = $actions | Where-Object { -not $_.RequiresReview }
-}
-
-$results = @()
-foreach ($action in $actions) {
-	$status = 'Simulated'
-	$message = 'Dry-run mode; no changes applied.'
-
-	if ($Execute) {
-		try {
-			switch ($action.ActionType) {
-				'WingetUpgrade' {
-					if ($action.CommandPreview -match "--id '([^']+)'") {
-						$pkgId = $matches[1]
-						& winget upgrade --id $pkgId --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
-						if ($LASTEXITCODE -ne 0) { throw "winget failed for $pkgId with exit code $LASTEXITCODE." }
-						$status = 'Success'
-						$message = "Upgraded package $pkgId"
-					}
-					else {
-						throw 'Unable to parse package id from command preview.'
-					}
-				}
-				'RemoveRegistryEntry' {
-					if (-not $AllowRegistryChanges) {
-						throw 'Registry cleanup blocked. Re-run with -AllowRegistryChanges if approved.'
-					}
-					if ($action.CommandPreview -match "-Path '([^']+)'") {
-						$path = $matches[1]
-						if (Test-Path $path) {
-							Remove-Item -Path $path -Recurse -Force
-							$status = 'Success'
-							$message = "Removed registry path $path"
-						}
-						else {
-							$status = 'Skipped'
-							$message = "Registry path not found: $path"
-						}
-					}
-					else {
-						throw 'Unable to parse registry path from command preview.'
-					}
-				}
-				default {
-					$status = 'Skipped'
-					$message = "Unsupported action type for execution: $($action.ActionType)"
-				}
-			}
-		}
-		catch {
-			$status = 'Failed'
-			$message = $_.Exception.Message
-		}
-	}
-
-	$results += [PSCustomObject]@{
-		ActionId   = $action.ActionId
-		Name       = $action.Name
-		ActionType = $action.ActionType
-		Risk       = $action.Risk
-		Status     = $status
-		Message    = $message
-	}
-}
-
+$results = @(foreach ($action in $plan.Actions) {
+    if ($ActionIds -and $action.ActionId -notin $ActionIds) { continue }
+    $status = 'Simulated'
+    $exitCode = $null
+    $message = [string]$action.CommandPreview
+    if ($Execute) {
+        try {
+            if (($action.RequiresReview -and -not $ActionIds) -or $action.ActionType -eq 'ReviewDuplicates') {
+                $status = 'Skipped'
+                $message = 'Requires explicit review.'
+            }
+            elseif ($action.ActionType -eq 'WingetUpgrade') {
+                $PSNativeCommandUseErrorActionPreference = $false
+                & winget upgrade --id $action.PackageId --exact --version $action.TargetVersion --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Host
+                $exitCode = $LASTEXITCODE
+                if ($exitCode -ne 0) { throw "winget failed with exit code $exitCode." }
+                $status = 'Success'
+            }
+            else {
+                if (-not $AllowRegistryChanges) { throw 'Registry cleanup requires -AllowRegistryChanges.' }
+                if (Test-Path -LiteralPath $action.RegistryPath) {
+                    Remove-Item -LiteralPath $action.RegistryPath -Recurse -Force -ErrorAction Stop
+                    $status = 'Success'
+                }
+                else { $status = 'Skipped'; $message = 'Registry key is absent.' }
+            }
+        }
+        catch { $status = 'Failed'; $message = $_.Exception.Message }
+    }
+    [pscustomobject]@{
+        ActionId = $action.ActionId; Name = $action.Name; ActionType = $action.ActionType
+        Risk = $action.Risk; Status = $status; Message = $message; ExitCode = $exitCode
+    }
+})
+$failed = @($results | Where-Object Status -eq 'Failed').Count
+$outcome = if ($failed) { 'Failed' } elseif ($Execute) { 'Completed' } else { 'Preview' }
+$report = [ordered]@{ SchemaVersion = '2.0'; Status = $outcome; FailedCount = $failed; Results = $results }
+$resultsPath = [IO.Path]::ChangeExtension((Resolve-Path -LiteralPath $PlanJson).ProviderPath, '.execution-results.json')
+$report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultsPath -Encoding utf8
 $results | Format-Table -AutoSize
-$resultsPath = [System.IO.Path]::ChangeExtension($PlanJson, '.execution-results.json')
-$results | ConvertTo-Json -Depth 4 | Set-Content -Path $resultsPath -Encoding UTF8
-Write-Host "Execution report written to $resultsPath" -ForegroundColor Green
-if (@($results | Where-Object Status -eq 'Failed').Count -gt 0) {
-	throw "One or more cleanup actions failed. Inspect $resultsPath."
-}
+Write-Host "Execution report written to $resultsPath"
+if ($failed) { throw "One or more cleanup actions failed. Inspect $resultsPath." }

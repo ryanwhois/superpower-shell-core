@@ -5,6 +5,15 @@
 
 Multi-cloud discovery scripts for AWS, Azure, and GCP that quickly export inventories, IAM posture, storage exposure, and security controls.
 
+## Scoped collection
+
+Use a fresh output directory for each run. Both `cloud-inventory-suite` and `cloud-inventory-quickstart` require an explicit provider selection. AWS requires a profile and region, Azure a subscription GUID (and optional resource group), and GCP a project ID. The suite reads EC2 instances, Azure resource metadata and GCP compute instances through the selected CLIs. Each writes one JSON receipt with scope, timestamps, outcome and returned rows. The aggregate `inventory.json` distinguishes a complete run from a partial or failed run. Receipts distinguish a valid empty response, missing CLI, missing credentials, access denial, incomplete data and other failures. Native diagnostics stay out of the report.
+
+```powershell
+$subscription = Read-Host 'Azure subscription ID'
+./windows/cloud/cloud-inventory-suite.ps1 -Provider Azure -SubscriptionId $subscription
+```
+
 ## Tools
 
 | Tool                       | Purpose                                               | Key Parameters                                 | Inputs                         | Outputs                     |
@@ -19,8 +28,8 @@ Multi-cloud discovery scripts for AWS, Azure, and GCP that quickly export invent
 | Cloud Backup Status        | Snapshot cloud backup health by provider.             | `Provider`, `OutputCsv`                        | Provider credentials.          | CSV backup status.          |
 | Cloud Cost Summary         | Quick cost overview by provider.                      | `Provider`, `OutputCsv`                        | Provider billing APIs.         | CSV cost summary.           |
 | Cloud DNS Inventory        | Enumerate DNS zones/records.                          | `Provider`, `OutputCsv`                        | Provider DNS APIs.             | CSV DNS records.            |
-| Cloud Inventory Quickstart | Run default cross-cloud inventory in one go.          | *(none)*                                       | Provider contexts set on host. | CSV bundles in working dir. |
-| Cloud Inventory Suite      | Orchestrate full multi-cloud inventory run.           | *(none)*                                       | Provider contexts set on host. | Suite of CSV exports.       |
+| Cloud Inventory Quickstart | Run the scoped inventory with selected providers.     | `Provider`, provider scope, `OutputDirectory`                                       | Provider contexts set on host. | Selected provider JSON receipts. |
+| Cloud Inventory Suite      | Collect selected EC2, Azure resource or GCP VM inventories. | `Provider`, provider scope, `OutputDirectory`                                       | Provider contexts set on host. | JSON receipts and inventory summary.       |
 | Cloud Logs Export          | Export recent audit logs by provider.                 | `Provider`, `OutputCsv`                        | Provider log APIs.             | CSV audit log extracts.     |
 | Cloud Security Group Audit | List inbound/outbound security group rules.           | `Provider`, `OutputCsv`                        | Provider network APIs.         | CSV SG rules and exposure.  |
 | Cloud Tag Audit            | Review tag completeness and hygiene.                  | `Provider`, `OutputCsv`                        | Provider resource listings.    | CSV tag coverage.           |
@@ -32,16 +41,10 @@ Multi-cloud discovery scripts for AWS, Azure, and GCP that quickly export invent
 ## Examples
 
 ### Run Cloud Inventory Quickstart
-Fire a default, provider-aware inventory sweep.
+Read VM inventory for one GCP project using the active authenticated CLI session.
 
 ```powershell
-pwsh ./windows/cloud/cloud-inventory-quickstart.ps1
-```
-
-```
-AWS EC2 inventory saved to aws-ec2.csv
-Azure VM inventory saved to azure-vms.csv
-GCP VM inventory saved to gcp-vms.csv
+pwsh ./windows/cloud/cloud-inventory-quickstart.ps1 -Provider GCP -Project example-project -OutputDirectory ./example-gcp-run
 ```
 
 ### Audit Cloud Security Groups

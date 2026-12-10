@@ -121,7 +121,8 @@ public sealed class SpsBridge
 		Models.SpsCommand command,
 		IDictionary<string, string> parameterValues,
 		IReadOnlyList<string> rawArguments,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default,
+		RunOutput? liveOutput = null)
 	{
 		var args = CommandInvocationBuilder.Build(command, parameterValues, rawArguments);
 
@@ -134,7 +135,7 @@ public sealed class SpsBridge
 				["parameter_count"] = parameterValues.Count.ToString(),
 				["raw_argument_count"] = rawArguments.Count.ToString()
 			});
-		return await RunSpsCommandAsync(cancellationToken, args.ToArray());
+		return await CaptureAsync(cancellationToken, liveOutput ?? new RunOutput(), false, args.ToArray());
 	}
 
 	/// <summary>Resolves a catalog script beneath the active toolkit's Windows directory.</summary>
@@ -205,7 +206,10 @@ public sealed class SpsBridge
 	/// <summary>
 	/// Runs the <c>sps</c> command (or the discovered script) and collects the output.
 	/// </summary>
-	private async Task<Models.SpsRunResult> RunSpsCommandAsync(CancellationToken cancellationToken, params string[] commandArguments)
+	private Task<Models.SpsRunResult> RunSpsCommandAsync(CancellationToken cancellationToken, params string[] commandArguments)
+		=> CaptureAsync(cancellationToken, new RunOutput(16 * 1024 * 1024), true, commandArguments);
+
+	private async Task<Models.SpsRunResult> CaptureAsync(CancellationToken cancellationToken, RunOutput capture, bool requireComplete, string[] commandArguments)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 		using var process = CreateProcess(commandArguments);
@@ -233,11 +237,11 @@ public sealed class SpsBridge
 		process.StandardInput?.Close();
 
 		// Readers must outlive cancellation so the killed child can close its pipes cleanly.
-		var outputTask = process.StandardOutput.ReadToEndAsync();
-		var errorTask = process.StandardError.ReadToEndAsync();
+		var outputTask = capture.Standard.DrainAsync(process.StandardOutput);
+		var errorTask = capture.Diagnostic.DrainAsync(process.StandardError);
 		try
 		{
-			await process.WaitForExitAsync(cancellationToken);
+			await Task.WhenAll(process.WaitForExitAsync(cancellationToken), outputTask, errorTask).WaitAsync(cancellationToken);
 		}
 		catch (OperationCanceledException)
 		{
@@ -265,11 +269,13 @@ public sealed class SpsBridge
 				_ = cleanup.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
 			}
 
-			throw;
+			if (requireComplete) throw;
+			return new Models.SpsRunResult { Cancelled = true, ExitCode = -1, Output = capture.Output, Error = capture.Error, CommandLine = commandLine };
 		}
 
-		var output = await outputTask;
-		var error = await errorTask;
+		if (requireComplete && capture.Standard.Truncated) throw new InvalidDataException("SPS metadata exceeded the response limit.");
+		var output = capture.Output;
+		var error = capture.Error;
 		_monitoring.AddBreadcrumb(
 			"process.lifecycle",
 			"SPS process exited.",

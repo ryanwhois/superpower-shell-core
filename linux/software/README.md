@@ -5,54 +5,26 @@
 
 Linux package hygiene scripts covering inventory, repo audits, upgrade planning, and cleanup execution.
 
-## Tools
+## Saved software reviews
 
-| Tool                      | Purpose                                             | Key Parameters                                                                                                             | Inputs                         | Outputs                             |
-| ------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------- |
-| Audit Package Upgrades    | List available upgrades from package manager.       | `--updates`, `--upgradable`, `--columns`, `--qf`, `--output-json`, `--output-csv`                                          | apt/dpkg package state.        | JSON/CSV upgrade candidates.        |
-| Audit Third-Party Repos   | Identify non-default repositories and keys.         | `--output-json`, `--output-csv`                                                                                            | apt sources and keys.          | JSON/CSV repo posture.              |
-| Execute Software Cleanup  | Apply cleanup actions from a plan.                  | `--plan-csv`, `--action-ids`, `--execute`, `--confirm-token`                                                               | Cleanup plan CSV.              | Console results of applied actions. |
-| Invest Installed Programs | Export installed package inventory.                 | `--columns`, `--qf`, `--output-json`, `--output-csv`                                                                       | apt/dpkg inventory.            | JSON/CSV package list.              |
-| Plan Software Cleanup     | Build cleanup plan from inventory and upgrade data. | `--program-inventory-json`, `--upgrades-json`, `--only-upgrade`, `--upgradable`, `--output-plan-json`, `--output-plan-csv` | Inventory and upgrade outputs. | JSON/CSV cleanup plan.              |
-| Snapshot Package State    | Snapshot package lists and optional audit detail.   | `--output-json`, `--output-csv`, `--audit`, `--help`                                                                       | Package manager state.         | JSON/CSV snapshot.                  |
-
-## Examples
-
-### Inventory Installed Packages
-Export the current package set for later comparison.
+Run `invest-installed-programs.sh` and `audit-package-upgrades.sh` to capture inventory. Pass the resulting JSON files to the planner. Bash and Python 3 with its standard library are required for planning and execution.
 
 ```bash
-bash ./linux/software/invest-installed-programs.sh --output-json linux-program-inventory.json --output-csv linux-program-inventory.csv
+bash ./linux/software/plan-software-cleanup.sh \
+  --program-inventory-json linux-program-inventory.json --upgrades-json linux-package-upgrades.json \
+  --output-plan-json cleanup-plan.json --output-plan-csv cleanup-plan.csv
+bash ./linux/software/execute-software-cleanup.sh --plan-json cleanup-plan.json
 ```
 
-```
-Package,Version,Architecture,Status
-curl,8.5.0-1,amd64,install ok installed
-```
-
-### Plan Software Cleanup
-Combine inventory and upgrade data into a plan.
+The planner reads only those files. It emits versioned apt and dnf upgrade actions and Debian residual-configuration actions. A major-version change, unknown major version or residual purge requires an explicit action ID for execution. CSV and older JSON plans can be previewed. Use a newly generated schema 2 JSON plan to apply changes.
 
 ```bash
-bash ./linux/software/plan-software-cleanup.sh --program-inventory-json linux-program-inventory.json --upgrades-json linux-package-upgrades.json --output-plan-csv cleanup-plan.csv
+bash ./linux/software/execute-software-cleanup.sh --plan-json cleanup-plan.json \
+  --action-ids LIN-ACT-1 --execute --confirm-token I_UNDERSTAND_THE_RISK
 ```
 
-```
-ActionId,Package,Action,Reason
-42,old-agent,Remove,Unsupported and unused
-```
+The companion JSON receipt records the outcome of each action and the overall run. A failed operation produces a nonzero process exit.
 
-### Execute Cleanup Plan
-Apply selected cleanup actions with confirmation.
-
-```bash
-bash ./linux/software/execute-software-cleanup.sh --plan-csv cleanup-plan.csv --action-ids 42 --execute --confirm-token I_UNDERSTAND_THE_RISK
-```
-
-```
-Completed actions: 1
-Skipped actions: 0
-```
 
 ## Navigation
 

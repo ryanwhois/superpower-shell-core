@@ -6,6 +6,10 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ### Added
 
+- Windows desktop local investigations with streamed progress, retained cancellation results, offline evidence previews and saved-run comparisons.
+- File ownership receipts for CLI installations, content verification for file backups, and scoped cloud inventory.
+- Structured software maintenance plans and commit-based package candidate verification.
+
 - A passive website PHP-usage scanner with per-URL evidence, confidence levels, CSV/JSON reports, and a loopback-only behavioural test.
 - Guided WinUI parameter forms with static type, required-field, allowed-value, help, and default-expression metadata.
 - Copyable PowerShell command previews and a WhatIf option for commands declaring ShouldProcess support.

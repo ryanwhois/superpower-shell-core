@@ -13,7 +13,7 @@
     AliasesToExport = @()
     PrivateData = @{
         SpsUpdate = @{
-            ApiUri = 'https://api.github.com/repos/rhughes42/powershell-scripts/releases/latest'
+            ApiUri = 'https://api.github.com/repos/ryanwhois/superpower-shell-core/releases/latest'
             CacheHours = 24
         }
         PSData = @{

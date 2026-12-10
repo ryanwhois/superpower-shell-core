@@ -9,6 +9,10 @@ public sealed class SpsParameter
 	private List<string> _validateSet = new();
 
 	public string Name { get; set; } = string.Empty;
+	public List<string> ParameterSets { get; set; } = new();
+	public List<string> RequiredInSets { get; set; } = new();
+	public bool IsArray { get; set; }
+	public string PathKind { get; set; } = string.Empty;
 	public string TypeName { get; set; } = "object";
 	public bool IsSwitch { get; set; }
 	public bool IsMandatory { get; set; }

@@ -32,7 +32,12 @@ Initialize-SpsTool -ScriptPath $PSCommandPath -OutputPath @($OutputCsv, $OutputJ
 # Service set chosen to cover scan, transfer, orchestration, and remediation.
 $serviceNames = @('wuauserv', 'bits', 'UsoSvc', 'WaaSMedicSvc')
 $rows = foreach ($name in $serviceNames) {
-	$service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$name'" -ErrorAction SilentlyContinue
+	try { $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$name'" -ErrorAction Stop }
+	catch {
+		$status = if ($_.Exception -is [UnauthorizedAccessException] -or $_.CategoryInfo.Category -in 'PermissionDenied','SecurityError') { 'DENIED' } else { 'ERROR' }
+		[pscustomobject]@{Name=$name; DisplayName=$null; State='Unknown'; StartMode='Unknown'; StartName=$null; Risk='Unknown'; Recommendation='ReviewCollectionAccess'; Status=$status}
+		continue
+	}
 	if ($null -eq $service) {
 		[PSCustomObject]@{
 			Name           = $name
@@ -40,6 +45,7 @@ $rows = foreach ($name in $serviceNames) {
 			State          = 'Missing'
 			StartMode      = 'Unknown'
 			StartName      = $null
+			Status         = 'OK'
 			Risk           = 'High'
 			Recommendation = 'ServiceNotFoundReviewHostIntegrity'
 		}
@@ -67,6 +73,7 @@ $rows = foreach ($name in $serviceNames) {
 		State          = [string]$service.State
 		StartMode      = [string]$service.StartMode
 		StartName      = [string]$service.StartName
+		Status         = 'OK'
 		Risk           = $risk
 		Recommendation = $recommendation
 	}

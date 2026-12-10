@@ -96,55 +96,53 @@ function Send-AlertNotification {
 .SYNOPSIS
     Collects comprehensive performance metrics
 #>
-function Get-PerformanceSnapshot {
+function Get-DashboardCounter([string]$Path, [double]$Scale = 1) {
 	try {
-		# CPU Metrics
-		$cpuTotal = (Get-Counter '\Processor(_Total)\% Processor Time' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
+		$counter = (Get-Counter $Path -ErrorAction Stop).CounterSamples[0]
+		if ($counter.Status -in 0,1 -and $null -ne $counter.CookedValue) { return [math]::Round($counter.CookedValue * $Scale, 2) }
+	} catch { return $null }
+}
 
-		# Memory Metrics
-		$memCommitted = (Get-Counter '\Memory\% Committed Bytes In Use' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
-		$memAvailableMB = (Get-Counter '\Memory\Available MBytes' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
+function Get-DashboardStatistic([array]$Values, [string]$Statistic) {
+	if (-not $Values.Count) { return 'Unavailable' }
+	$options = @{}; $options[$Statistic] = $true
+	return [math]::Round(($Values | Measure-Object @options).$Statistic, 2)
+}
 
-		# Disk Metrics
-		$diskQueue = (Get-Counter '\PhysicalDisk(_Total)\Current Disk Queue Length' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
-		$diskReadBps = (Get-Counter '\PhysicalDisk(_Total)\Disk Read Bytes/sec' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
-		$diskWriteBps = (Get-Counter '\PhysicalDisk(_Total)\Disk Write Bytes/sec' -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
-
-		# Network Metrics - Filter to Physical Adapters Only
-		$physicalAdapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
-		$netBytesBps = 0
-		if ($physicalAdapters) {
-			$netCounters = (Get-Counter '\Network Interface(*)\Bytes Total/sec' -ErrorAction SilentlyContinue).CounterSamples
-			foreach ($adapter in $physicalAdapters) {
-				$matchingCounters = $netCounters | Where-Object { $_.InstanceName -like "*$($adapter.InterfaceDescription)*" -or $_.InstanceName -eq $adapter.Name }
-				$netBytesBps += ($matchingCounters | Measure-Object -Property CookedValue -Sum).Sum
+function Get-PerformanceSnapshot {
+	$networkMbps = $null
+	try {
+		$adapters = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object Status -eq 'Up')
+		if ($adapters.Count) {
+			$counters = (Get-Counter '\Network Interface(*)\Bytes Total/sec' -ErrorAction Stop).CounterSamples
+			$rates = foreach ($adapter in $adapters) {
+				$matching = @($counters | Where-Object {
+					($_.InstanceName -eq $adapter.InterfaceDescription -or $_.InstanceName -eq $adapter.Name) -and $_.Status -in 0,1 -and $null -ne $_.CookedValue
+				})
+				if ($matching.Count -eq 1) { $matching[0].CookedValue }
+			}
+			if (@($rates | Where-Object { $null -ne $_ }).Count -eq $adapters.Count) {
+				$networkMbps = [math]::Round((($rates | Measure-Object -Sum).Sum * 8 / 1MB), 2)
 			}
 		}
-
-		# Process Metrics
-		$processCount = (Get-Process).Count
-		$topCpuProcess = Get-Process | Sort-Object CPU -Descending | Select-Object -First 1
-		$topMemProcess = Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
-
-		return [PSCustomObject]@{
-			Timestamp         = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-			CpuPercent        = [math]::Round($cpuTotal, 2)
-			MemoryPercent     = [math]::Round($memCommitted, 2)
-			MemoryAvailableMB = [math]::Round($memAvailableMB, 2)
-			DiskQueueLength   = [math]::Round($diskQueue, 2)
-			DiskReadMBps      = [math]::Round($diskReadBps / 1MB, 2)
-			DiskWriteMBps     = [math]::Round($diskWriteBps / 1MB, 2)
-			NetworkMbps       = [math]::Round(($netBytesBps * 8) / 1MB, 2)
-			ProcessCount      = $processCount
-			TopCpuProcess     = $topCpuProcess.ProcessName
-			TopCpuProcessCPU  = [math]::Round($topCpuProcess.CPU, 2)
-			TopMemProcess     = $topMemProcess.ProcessName
-			TopMemProcessMB   = [math]::Round($topMemProcess.WorkingSet64 / 1MB, 2)
-		}
-	}
-	catch {
-		Write-Warning "Failed to collect performance snapshot: $_"
-		return $null
+	} catch { $networkMbps = $null }
+	$processes = @(Get-Process -ErrorAction SilentlyContinue)
+	$topCpu = $processes | Where-Object { $null -ne $_.CPU } | Sort-Object CPU -Descending | Select-Object -First 1
+	$topMemory = $processes | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
+	return [pscustomobject]@{
+		Timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+		CpuPercent = Get-DashboardCounter '\Processor(_Total)\% Processor Time'
+		MemoryPercent = Get-DashboardCounter '\Memory\% Committed Bytes In Use'
+		MemoryAvailableMB = Get-DashboardCounter '\Memory\Available MBytes'
+		DiskQueueLength = Get-DashboardCounter '\PhysicalDisk(_Total)\Current Disk Queue Length'
+		DiskReadMBps = Get-DashboardCounter '\PhysicalDisk(_Total)\Disk Read Bytes/sec' (1 / 1MB)
+		DiskWriteMBps = Get-DashboardCounter '\PhysicalDisk(_Total)\Disk Write Bytes/sec' (1 / 1MB)
+		NetworkMbps = $networkMbps
+		ProcessCount = if ($processes.Count) { $processes.Count }
+		TopCpuProcess = if ($topCpu) { $topCpu.ProcessName }
+		TopCpuProcessCPU = if ($topCpu) { [math]::Round($topCpu.CPU,2) }
+		TopMemProcess = if ($topMemory) { $topMemory.ProcessName }
+		TopMemProcessMB = if ($topMemory -and $null -ne $topMemory.WorkingSet64) { [math]::Round($topMemory.WorkingSet64 / 1MB,2) }
 	}
 }
 
@@ -203,40 +201,40 @@ function Show-performance-dashboard {
 	Write-Host ''
 
 	# CPU Section
-	$cpuColor = if ($Snapshot.CpuPercent -ge $CpuThreshold) { 'Red' } elseif ($Snapshot.CpuPercent -ge ($CpuThreshold * 0.8)) { 'Yellow' } else { 'Green' }
+	$cpuColor = if ($null -eq $Snapshot.CpuPercent) { 'Gray' } elseif ($Snapshot.CpuPercent -ge $CpuThreshold) { 'Red' } elseif ($Snapshot.CpuPercent -ge ($CpuThreshold * 0.8)) { 'Yellow' } else { 'Green' }
 	Write-Host '┌─ CPU Usage ────────────────────────────────────────────────────────────────┐' -ForegroundColor White
 	Write-Host '│ Current: ' -NoNewline -ForegroundColor White
-	Write-Host "$($Snapshot.CpuPercent)%" -NoNewline -ForegroundColor $cpuColor
+	Write-Host "$($Snapshot.CpuPercent ?? 'Unavailable')%" -NoNewline -ForegroundColor $cpuColor
 	Write-Host " │ Avg: $($Stats.AvgCpu)% │ Max: $($Stats.MaxCpu)% │ Min: $($Stats.MinCpu)%         " -ForegroundColor White
 	Write-Host "│ Top Process: $($Snapshot.TopCpuProcess) (Cumulative CPU Time: $($Snapshot.TopCpuProcessCPU)s)                              " -ForegroundColor Gray
 	Write-Host '└────────────────────────────────────────────────────────────────────────────┘' -ForegroundColor White
 	Write-Host ''
 
 	# Memory Section
-	$memColor = if ($Snapshot.MemoryPercent -ge $MemoryThreshold) { 'Red' } elseif ($Snapshot.MemoryPercent -ge ($MemoryThreshold * 0.8)) { 'Yellow' } else { 'Green' }
+	$memColor = if ($null -eq $Snapshot.MemoryPercent) { 'Gray' } elseif ($Snapshot.MemoryPercent -ge $MemoryThreshold) { 'Red' } elseif ($Snapshot.MemoryPercent -ge ($MemoryThreshold * 0.8)) { 'Yellow' } else { 'Green' }
 	Write-Host '┌─ Memory Usage ─────────────────────────────────────────────────────────────┐' -ForegroundColor White
 	Write-Host '│ Current: ' -NoNewline -ForegroundColor White
-	Write-Host "$($Snapshot.MemoryPercent)%" -NoNewline -ForegroundColor $memColor
+	Write-Host "$($Snapshot.MemoryPercent ?? 'Unavailable')%" -NoNewline -ForegroundColor $memColor
 	Write-Host " │ Available: $($Snapshot.MemoryAvailableMB) MB                                     " -ForegroundColor White
 	Write-Host "│ Top Process: $($Snapshot.TopMemProcess) ($($Snapshot.TopMemProcessMB) MB)                              " -ForegroundColor Gray
 	Write-Host '└────────────────────────────────────────────────────────────────────────────┘' -ForegroundColor White
 	Write-Host ''
 
 	# Disk Section
-	$diskColor = if ($Snapshot.DiskQueueLength -ge $DiskQueueThreshold) { 'Red' } else { 'Green' }
+	$diskColor = if ($null -eq $Snapshot.DiskQueueLength) { 'Gray' } elseif ($Snapshot.DiskQueueLength -ge $DiskQueueThreshold) { 'Red' } else { 'Green' }
 	Write-Host '┌─ Disk I/O ─────────────────────────────────────────────────────────────────┐' -ForegroundColor White
 	Write-Host '│ Queue Length: ' -NoNewline -ForegroundColor White
-	Write-Host "$($Snapshot.DiskQueueLength)" -NoNewline -ForegroundColor $diskColor
+	Write-Host "$($Snapshot.DiskQueueLength ?? 'Unavailable')" -NoNewline -ForegroundColor $diskColor
 	Write-Host '                                                               ' -ForegroundColor White
-	Write-Host "│ Read: $($Snapshot.DiskReadMBps) MB/s │ Write: $($Snapshot.DiskWriteMBps) MB/s                              " -ForegroundColor Gray
+	Write-Host "│ Read: $($Snapshot.DiskReadMBps ?? 'Unavailable') MB/s │ Write: $($Snapshot.DiskWriteMBps ?? 'Unavailable') MB/s                              " -ForegroundColor Gray
 	Write-Host '└────────────────────────────────────────────────────────────────────────────┘' -ForegroundColor White
 	Write-Host ''
 
 	# Network Section
-	$netColor = if ($Snapshot.NetworkMbps -ge $NetworkMbpsThreshold) { 'Red' } elseif ($Snapshot.NetworkMbps -ge ($NetworkMbpsThreshold * 0.8)) { 'Yellow' } else { 'Green' }
+	$netColor = if ($null -eq $Snapshot.NetworkMbps) { 'Gray' } elseif ($Snapshot.NetworkMbps -ge $NetworkMbpsThreshold) { 'Red' } elseif ($Snapshot.NetworkMbps -ge ($NetworkMbpsThreshold * 0.8)) { 'Yellow' } else { 'Green' }
 	Write-Host '┌─ Network ──────────────────────────────────────────────────────────────────┐' -ForegroundColor White
 	Write-Host '│ Throughput: ' -NoNewline -ForegroundColor White
-	Write-Host "$($Snapshot.NetworkMbps) Mbps" -NoNewline -ForegroundColor $netColor
+	Write-Host "$($Snapshot.NetworkMbps ?? 'Unavailable') Mbps" -NoNewline -ForegroundColor $netColor
 	Write-Host '                                                         ' -ForegroundColor White
 	Write-Host '└────────────────────────────────────────────────────────────────────────────┘' -ForegroundColor White
 	Write-Host ''
@@ -298,11 +296,11 @@ try {
 
 		$sampleCount++
 		$results += $snapshot
-		$cpuStats += $snapshot.CpuPercent
-		$memStats += $snapshot.MemoryPercent
+		if ($null -ne $snapshot.CpuPercent) { $cpuStats += $snapshot.CpuPercent }
+		if ($null -ne $snapshot.MemoryPercent) { $memStats += $snapshot.MemoryPercent }
 
 		# Check Thresholds and Alert
-		$alerts = Test-PerformanceThresholds -Snapshot $snapshot
+		$alerts = @(Test-PerformanceThresholds -Snapshot $snapshot)
 		$totalAlerts += $alerts.Count
 
 		# Calculate Statistics
@@ -310,10 +308,10 @@ try {
 			SamplesCollected = $sampleCount
 			TotalSamples     = $totalSamples
 			TotalAlerts      = $totalAlerts
-			AvgCpu           = [math]::Round(($cpuStats | Measure-Object -Average).Average, 2)
-			MaxCpu           = [math]::Round(($cpuStats | Measure-Object -Maximum).Maximum, 2)
-			MinCpu           = [math]::Round(($cpuStats | Measure-Object -Minimum).Minimum, 2)
-			AvgMem           = [math]::Round(($memStats | Measure-Object -Average).Average, 2)
+			AvgCpu           = Get-DashboardStatistic $cpuStats 'Average'
+			MaxCpu           = Get-DashboardStatistic $cpuStats 'Maximum'
+			MinCpu           = Get-DashboardStatistic $cpuStats 'Minimum'
+			AvgMem           = Get-DashboardStatistic $memStats 'Average'
 		}
 
 		# Display Dashboard
@@ -335,9 +333,9 @@ Write-Host ''
 Write-Host 'Summary Statistics:' -ForegroundColor Yellow
 Write-Host "  • Total Samples: $sampleCount" -ForegroundColor Gray
 Write-Host "  • Total Alerts: $totalAlerts" -ForegroundColor Gray
-Write-Host "  • Average CPU: $([math]::Round(($cpuStats | Measure-Object -Average).Average, 2))%" -ForegroundColor Gray
-Write-Host "  • Peak CPU: $([math]::Round(($cpuStats | Measure-Object -Maximum).Maximum, 2))%" -ForegroundColor Gray
-Write-Host "  • Average Memory: $([math]::Round(($memStats | Measure-Object -Average).Average, 2))%" -ForegroundColor Gray
+Write-Host "  • Average CPU: $(Get-DashboardStatistic $cpuStats 'Average')%" -ForegroundColor Gray
+Write-Host "  • Peak CPU: $(Get-DashboardStatistic $cpuStats 'Maximum')%" -ForegroundColor Gray
+Write-Host "  • Average Memory: $(Get-DashboardStatistic $memStats 'Average')%" -ForegroundColor Gray
 Write-Host ''
 
 # Export to CSV

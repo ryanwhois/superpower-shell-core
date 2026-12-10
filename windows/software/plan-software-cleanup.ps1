@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Build a remediation plan for stale program entries and package upgrades.
 .DESCRIPTION
@@ -36,20 +36,9 @@ if (-not $PSBoundParameters.ContainsKey('OutputPlanJson')) { $OutputPlanJson = R
 if (-not $PSBoundParameters.ContainsKey('OutputPlanCsv')) { $OutputPlanCsv = Resolve-SpsToolOutputPath -RelativePath 'plan-software-cleanup/windows-software-cleanup-plan.csv' }
 Initialize-SpsTool -ScriptPath $PSCommandPath -OutputPath @($OutputPlanCsv, $OutputPlanJson)
 
-$programData = if (Test-Path $ProgramInventoryJson) {
-	Get-Content -Path $ProgramInventoryJson -Raw | ConvertFrom-Json
-}
-else {
-	[PSCustomObject]@{ Findings = @() }
-}
-
-$packageData = if (Test-Path $PackageAuditJson) {
-	Get-Content -Path $PackageAuditJson -Raw | ConvertFrom-Json
-}
-else {
-	[PSCustomObject]@{ Findings = @() }
-}
-
+$programData = Get-Content -LiteralPath $ProgramInventoryJson -Raw | ConvertFrom-Json
+$packageData = Get-Content -LiteralPath $PackageAuditJson -Raw | ConvertFrom-Json
+if ($programData.Findings -isnot [array] -or $packageData.Findings -isnot [array]) { throw 'Expected saved inventory and package audit findings arrays.' }
 $programFindings = @($programData.Findings)
 $packageFindings = @($packageData.Findings)
 
@@ -72,7 +61,8 @@ foreach ($entry in $programFindings) {
 			Risk           = 'High'
 			Reason         = 'Stale Add/Remove Programs entry with missing uninstall and install path'
 			ActionType     = 'RemoveRegistryEntry'
-			CommandPreview = "Remove-Item -Path '$($entry.RegistryPath)' -Recurse -Force"
+			RegistryPath   = [string]$entry.RegistryPath
+			CommandPreview = "Remove uninstall key '$($entry.RegistryPath)'"
 			RequiresReview = $true
 		}
 		$index++
@@ -108,14 +98,16 @@ foreach ($pkg in $packageFindings) {
 		Risk           = if ($risk -eq 'Medium') { 'Medium' } else { 'Low' }
 		Reason         = if ($risk -eq 'Medium') { 'Major version increase; validate for breaking changes' } else { 'Routine upgrade candidate' }
 		ActionType     = 'WingetUpgrade'
-		CommandPreview = "winget upgrade --id '$($pkg.Id)' --accept-source-agreements --accept-package-agreements"
+		PackageId      = [string]$pkg.Id
+		CommandPreview = "winget upgrade --id '$($pkg.Id)' --exact --version '$($pkg.AvailableVersion)'"
 		RequiresReview = ($risk -eq 'Medium')
 	}
 	$index++
 }
 
 $plan = [PSCustomObject]@{
-	SchemaVersion = '1.0'
+	SchemaVersion = '2.0'
+	Platform      = 'Windows'
 	Tool          = 'plan-software-cleanup'
 	GeneratedAt   = (Get-Date).ToUniversalTime().ToString('o')
 	ComputerName  = $env:COMPUTERNAME

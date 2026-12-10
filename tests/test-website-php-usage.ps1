@@ -19,17 +19,19 @@ $port = Get-Random -Minimum 20000 -Maximum 40000
 $outputCsv = Join-Path $temporaryRoot 'website-php-usage.csv'
 $outputJson = Join-Path $temporaryRoot 'website-php-usage.json'
 $listenerJob = $null
+$readyFile = Join-Path $temporaryRoot 'listener-ready'
 
 try {
     Assert-SpsTest -Condition (Test-Path -LiteralPath $scriptPath -PathType Leaf) -Message 'Website PHP usage command must exist'
 
-    $listenerJob = Start-Job -ArgumentList $port -ScriptBlock {
-        param([int]$ListenerPort)
+    $listenerJob = Start-Job -ArgumentList $port,$readyFile -ScriptBlock {
+        param([int]$ListenerPort,[string]$ReadyFile)
 
         $listener = [Net.HttpListener]::new()
         $listener.Prefixes.Add("http://127.0.0.1:$ListenerPort/")
         $listener.Start()
         try {
+            [IO.File]::WriteAllText($ReadyFile, "Listening")
             $context = $listener.GetContext()
             $context.Response.StatusCode = 200
             $context.Response.Headers.Add('X-Powered-By', 'PHP/8.3')
@@ -49,10 +51,11 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     do {
         Start-Sleep -Milliseconds 100
-        $ready = $listenerJob.State -eq 'Running'
+        $ready = [IO.File]::Exists($readyFile)
+        if ($listenerJob.State -eq 'Failed') { throw $listenerJob.ChildJobs[0].JobStateInfo.Reason }
     } while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
 
-    Assert-SpsTest -Condition $ready -Message 'Loopback HTTP fixture must start'
+    if (-not $ready) { throw 'Timed out waiting for the loopback HTTP fixture to listen.' }
     & (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source -NoLogo -NoProfile -File $scriptPath -Url "http://127.0.0.1:$port/" -OutputCsv $outputCsv -OutputJson $outputJson -TimeoutSeconds 10 | Out-Null
     Assert-SpsEqual -Actual $LASTEXITCODE -Expected 0 -Message 'Website PHP usage command must exit successfully'
     Assert-SpsTest -Condition (Test-Path -LiteralPath $outputCsv -PathType Leaf) -Message 'Website PHP usage command must write CSV output'

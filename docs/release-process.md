@@ -4,7 +4,7 @@ Superpower Shell uses one three-part version from the top-level `VERSION` file. 
 
 ## Prepare the Release
 
-Before any public distribution, complete the [public-release review](./public-release-review.md). The existing Git history contains withheld private tooling and generated build artifacts. Do not make this repository public or publish its tags/history as part of a core release. Build from the reviewed core snapshot with private extensions disabled, and inspect each resulting archive.
+The public core is a reviewed snapshot with independent history. Keep the legacy repository, private companion and their build artifacts separate. Build packages from a selected public core commit and inspect the resulting archives. See the [historical release review](./public-release-review.md) for the source split.
 
 1. Update `VERSION` and the module manifest.
 2. Update `CHANGELOG.md` and affected user documentation.
@@ -12,6 +12,12 @@ Before any public distribution, complete the [public-release review](./public-re
 4. Run `npm.cmd audit --audit-level=moderate`, `npm.cmd run docs:build`, and `npm.cmd run test:docs`.
 5. Run `pwsh ./tests/test-ci-smoke.ps1`.
 6. Confirm PowerShell and Bash syntax, static analysis, archive contents, and repository diff hygiene before publishing.
+
+## Build an unsigned candidate
+
+From a core checkout, run `pwsh ./packaging/build-candidate.ps1 -Revision HEAD`. Select individual products with `-Product Cli,Portable,Standalone,Linux`. Windows products require their normal Windows SDK and toolchain. Supply a verified local runtime ZIP with `-PowerShellArchivePath` when available. Windows hosts build the Linux package through WSL. Use `-LinuxDistribution` to select the distribution.
+
+The candidate exports the selected commit through Git, ignoring working-tree changes and untracked files. Each attempt writes a new directory under `output/candidates/<commit>/`. `candidate.json` records each product outcome and the SHA-256 of every verified archive. The CLI and Linux checks compare the complete file lists. The portable check covers the bundled source backend. Standalone acceptance checks the catalog, launchers, runtime, support-file hashes and tamper rejection. A candidate remains unsigned and requires separate clean-machine acceptance and release signoff.
 
 ## Automated Windows Artifacts
 

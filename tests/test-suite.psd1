@@ -1,7 +1,12 @@
 @{
 	SchemaVersion = 1
 	Deterministic = @(
+		@{ Name = 'Committed candidate packaging'; Path = 'test-package-candidate.ps1'; TimeoutSeconds = 120 },
+		@{ Name = 'Scoped cloud inventory'; Path = 'test-cloud-scope.ps1'; TimeoutSeconds = 120 },
+		@{ Name = 'Typed software cleanup'; Path = 'test-typed-software-cleanup.ps1'; TimeoutSeconds = 90 },
+		@{ Name = 'Saved investigation comparison'; Path = 'test-investigation-comparison.ps1'; TimeoutSeconds = 120 },
 		@{ Name = 'Backup correctness'; Path = 'test-backup-correctness.ps1'; TimeoutSeconds = 60 },
+		@{ Name = 'Local investigation'; Path = 'test-local-investigation.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'Integration repair fixtures'; Path = 'test-integration-repairs.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'GUID and random data generators'; Path = 'test-generators.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'Suite manifest'; Path = 'test-suite-manifest.ps1'; TimeoutSeconds = 30 },

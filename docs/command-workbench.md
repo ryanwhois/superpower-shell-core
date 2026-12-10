@@ -2,6 +2,20 @@
 
 The Windows desktop app turns the SPS catalog into a searchable, typed command form. It uses the same scripts and execution guards as the CLI. Use it to discover a command, inspect its parameters, preview the invocation, and review results without repeatedly looking up syntax.
 
+## Investigate this PC
+
+Select **Investigate this PC** to review the local collection and its output directory. **Run** collects host facts, installed software, up to 300 service records and a ten-second performance sample. Results show the coverage of each step. Select a JSON or CSV artifact to read a text preview, or export the summary. **Open investigation** reopens the saved `investigation.json` offline.
+
+PowerShell uses the same profile. Supply a new directory for each run.
+
+```powershell
+sps run-windows-quick-triage -Profile InvestigateThisPC -OutputDirectory (Join-Path $PWD ([guid]::NewGuid().ToString()))
+```
+
+To compare two saved runs, choose **Compare investigations**, select the earlier and later manifests, and run the comparison. Each section shows its coverage and the changes supported by those observations. For task and update comparisons, select the additional inventories on both runs or pass `-IncludeDriftInventories` on the CLI.
+
+The workbench retains the last 65,536 characters of each process stream and marks truncated output. Cancelling retains the available output in history and completed steps on disk. A run interrupted before finalisation reopens as incomplete.
+
 ## First Run
 
 From a development checkout, open PowerShell in `windows/ui/winui3` and run:
@@ -33,6 +47,8 @@ The catalog describes declared parameter types, unconditional required fields, `
 | Text | Content is forwarded literally, including whitespace and the words `true` and `false`. |
 | Required Value | Missing unconditional required fields produce inline feedback before execution. |
 | Advanced Arguments | Append explicit argument tokens, including common PowerShell parameters and empty values. |
+
+For a command with multiple parameter sets, select a set to narrow the form. Array controls accept one literal value per line. The preview repeats the parameter name for each array element. File and directory fields support browsing and typed paths.
 
 PowerShell remains the final authority for parameter sets, complex types, custom validation attributes, permissions, and runtime prerequisites. Commands with older name-only metadata retain text fields; use advanced arguments for explicit switch syntax when connected to an older backend.
 

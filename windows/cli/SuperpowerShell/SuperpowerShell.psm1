@@ -14,16 +14,11 @@ $script:SpsManifestPath = Join-Path $PSScriptRoot 'SuperpowerShell.psd1'
 $script:SpsManifest = Import-PowerShellDataFile -LiteralPath $script:SpsManifestPath
 $script:SpsVersion = [string]$script:SpsManifest.ModuleVersion
 $script:SpsCatalog = $null
-$script:SpsCatalogExtensionRoot = $null
-$script:SpsToolkitRoot = $null
+$script:SpsCatalogContext = $null
 
 function Get-SpsToolkitRoot {
 	[CmdletBinding()]
 	param()
-
-	if ($script:SpsToolkitRoot) {
-		return $script:SpsToolkitRoot
-	}
 
 	$candidates = [Collections.Generic.List[string]]::new()
 	if ($env:SPS_TOOLKIT_ROOT) {
@@ -46,8 +41,7 @@ function Get-SpsToolkitRoot {
 			(Test-Path -LiteralPath (Join-Path $resolvedCandidate 'windows') -PathType Container) -and
 			(Test-Path -LiteralPath (Join-Path $resolvedCandidate 'script-style/tool-runtime.ps1') -PathType Leaf)
 		) {
-			$script:SpsToolkitRoot = $resolvedCandidate
-			return $script:SpsToolkitRoot
+			return $resolvedCandidate
 		}
 	}
 
@@ -71,13 +65,23 @@ function Get-SpsCommandCatalog {
 	[CmdletBinding()]
 	param([switch]$Refresh)
 
-	if ($script:SpsCatalog -and -not $Refresh -and $script:SpsCatalogExtensionRoot -ceq $env:SPS_EXTENSION_ROOT) {
+	$toolkitRoot = Get-SpsToolkitRoot
+	$distribution = Test-Path -LiteralPath (Join-Path $toolkitRoot '.sps-core-distribution')
+	$context = @{
+		CoreRoot = $toolkitRoot
+		ExtensionRoot = [string]$env:SPS_EXTENSION_ROOT
+		PackageRoot = [string]$env:SPS_PACKAGED_ROOT
+		Distribution = $distribution
+	}
+	if ($script:SpsCatalogContext -and -not $Refresh -and
+		$script:SpsCatalogContext.CoreRoot -ceq $context.CoreRoot -and
+		$script:SpsCatalogContext.ExtensionRoot -ceq $context.ExtensionRoot -and
+		$script:SpsCatalogContext.PackageRoot -ceq $context.PackageRoot -and
+		$script:SpsCatalogContext.Distribution -eq $distribution) {
 		return $script:SpsCatalog
 	}
-
-	$toolkitRoot = Get-SpsToolkitRoot
 	$sources = @([pscustomobject]@{ Id = 'core'; Root = $toolkitRoot; WindowsRoot = Join-Path $toolkitRoot 'windows' })
-	if (-not [string]::IsNullOrWhiteSpace($env:SPS_EXTENSION_ROOT) -and [string]::IsNullOrWhiteSpace($env:SPS_PACKAGED_ROOT) -and -not (Test-Path -LiteralPath (Join-Path $toolkitRoot '.sps-core-distribution'))) {
+	if (-not [string]::IsNullOrWhiteSpace($env:SPS_EXTENSION_ROOT) -and [string]::IsNullOrWhiteSpace($env:SPS_PACKAGED_ROOT) -and -not $distribution) {
 		. (Join-Path $toolkitRoot 'script-style/extension-runtime.ps1')
 		$sources += Get-SpsSourceExtension -CoreRoot $toolkitRoot
 	}
@@ -122,7 +126,7 @@ function Get-SpsCommandCatalog {
 	}
 
 	$script:SpsCatalog = @($commands | Sort-Object Category, Name)
-	$script:SpsCatalogExtensionRoot = $env:SPS_EXTENSION_ROOT
+	$script:SpsCatalogContext = $context
 	return $script:SpsCatalog
 }
 
@@ -157,6 +161,8 @@ function Get-SpsStaticCommandDescriptor {
 			$typeName = 'object'
 			$isMandatory = $false
 			$allowedValues = @()
+			$sets = @()
+			$requiredSets = @()
 			foreach ($attribute in $parameter.Attributes) {
 				if ($attribute -is [Management.Automation.Language.TypeConstraintAst]) {
 					$typeName = $attribute.TypeName.FullName
@@ -169,14 +175,17 @@ function Get-SpsStaticCommandDescriptor {
 				if ($attribute.TypeName.FullName -match '^(?:System\.Management\.Automation\.)?Parameter(?:Attribute)?$') {
 					$mandatory = $false
 					$allSets = $true
+					$setName = $null
 					foreach ($argument in $attribute.NamedArguments) {
 						if ($argument.ArgumentName -ieq 'Mandatory') {
 							$mandatory = $argument.ExpressionOmitted -or $argument.Argument.Extent.Text.Trim() -ieq '$true'
 						}
 						if ($argument.ArgumentName -ieq 'ParameterSetName') {
+							if ($argument.Argument -is [Management.Automation.Language.StringConstantExpressionAst]) { $setName = $argument.Argument.Value }
 							$allSets = $argument.Argument -is [Management.Automation.Language.StringConstantExpressionAst] -and $argument.Argument.Value -eq '__AllParameterSets'
 						}
 					}
+					if ($setName -and -not $allSets) { $sets += $setName; if ($mandatory) { $requiredSets += $setName } }
 					$isMandatory = $isMandatory -or ($mandatory -and $allSets)
 				}
 			}
@@ -188,6 +197,10 @@ function Get-SpsStaticCommandDescriptor {
 				TypeName = $typeName
 				IsSwitch = $typeName -match '^(?:switch|(?:System\.Management\.Automation\.)?SwitchParameter)$'
 				IsMandatory = $isMandatory
+				ParameterSets = $sets
+				RequiredInSets = $requiredSets
+				IsArray = $typeName.EndsWith('[]')
+				PathKind = if ($typeName -match 'DirectoryInfo' -or $name -match 'Directory$') { 'Directory' } elseif ($typeName -match 'FileInfo' -or $name -match '(?:File|Json|Csv|Manifest)$') { 'File' } else { '' }
 				ValidateSet = @($allowedValues)
 				Description = ($description.Trim() -replace '\s+', ' ')
 				DefaultValue = if ($parameter.DefaultValue) { $parameter.DefaultValue.Extent.Text } else { '' }
@@ -293,6 +306,9 @@ function Get-SpsUpdateStatus {
 	$apiUri = if ($env:SPS_UPDATE_API_URI) { $env:SPS_UPDATE_API_URI } else { [string]$updateSettings.ApiUri }
 	$cacheHours = if ($updateSettings.CacheHours) { [int]$updateSettings.CacheHours } else { 24 }
 	$cachePath = Get-SpsUpdateCachePath
+	$hasher = [Security.Cryptography.SHA256]::Create()
+	try { $endpointKey = [Convert]::ToBase64String($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($apiUri))) }
+	finally { $hasher.Dispose() }
 
 	# Cached Status Resolution
 	# A valid recent cache keeps the default dashboard responsive and usable
@@ -312,7 +328,8 @@ function Get-SpsUpdateStatus {
 				)
 			}
 			$effectiveCacheHours = if ([string]$cached.State -eq 'Unavailable') { 1 } else { $cacheHours }
-			if ($checkedAt -gt [DateTimeOffset]::UtcNow.AddHours(-$effectiveCacheHours)) {
+			if ($cached.EndpointKey -ceq $endpointKey -and $cached.CurrentVersion -eq $script:SpsVersion -and
+				$checkedAt -gt [DateTimeOffset]::UtcNow.AddHours(-$effectiveCacheHours)) {
 				return New-SpsUpdateStatus `
 					-State ([string]$cached.State) `
 					-LatestVersion ([string]$cached.LatestVersion) `
@@ -354,19 +371,21 @@ function Get-SpsUpdateStatus {
 		if ($cacheDirectory -and -not (Test-Path -LiteralPath $cacheDirectory -PathType Container)) {
 			New-Item -ItemType Directory -Path $cacheDirectory -Force | Out-Null
 		}
-		$status | ConvertTo-Json | Set-Content -LiteralPath $cachePath -Encoding utf8
+		$status | Select-Object *, @{ Name = 'EndpointKey'; Expression = { $endpointKey } } | ConvertTo-Json | Set-Content -LiteralPath $cachePath -Encoding utf8
 		return $status
 	}
 	catch {
-		$notFound = $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404
+		$response = $_.Exception.PSObject.Properties['Response']
+		$notFound = $response -and $response.Value -and [int]$response.Value.StatusCode -eq 404 -and $apiUri -eq [string]$updateSettings.ApiUri
 		$message = if ($notFound) { 'No published SPS release is available yet.' } else { "Update check unavailable: $($_.Exception.Message)" }
-		$status = New-SpsUpdateStatus -State 'Unavailable' -Message $message -CheckedAt ([DateTimeOffset]::UtcNow.ToString('o'))
+		$state = if ($notFound) { 'NoPublishedRelease' } else { 'Unavailable' }
+		$status = New-SpsUpdateStatus -State $state -Message $message -CheckedAt ([DateTimeOffset]::UtcNow.ToString('o'))
 		try {
 			$cacheDirectory = Split-Path -Parent $cachePath
 			if ($cacheDirectory -and -not (Test-Path -LiteralPath $cacheDirectory -PathType Container)) {
 				New-Item -ItemType Directory -Path $cacheDirectory -Force | Out-Null
 			}
-			$status | ConvertTo-Json | Set-Content -LiteralPath $cachePath -Encoding utf8
+			$status | Select-Object *, @{ Name = 'EndpointKey'; Expression = { $endpointKey } } | ConvertTo-Json | Set-Content -LiteralPath $cachePath -Encoding utf8
 		}
 		catch {
 			Write-Verbose "Could not persist SPS update failure status: $($_.Exception.Message)"
@@ -659,7 +678,7 @@ function Test-SpsInstallation {
 	$updateStatus = Get-SpsUpdateStatus
 	$checks.Add([pscustomobject]@{
 			Name   = 'Release status'
-			Passed = $updateStatus.State -in @('Current', 'UpdateAvailable', 'Disabled')
+			Passed = $updateStatus.State -in @('Current', 'UpdateAvailable', 'NoPublishedRelease', 'Disabled')
 			Detail = if ($updateStatus.State -eq 'UpdateAvailable') { "Update $($updateStatus.LatestVersion) available" } else { $updateStatus.Message }
 		})
 	$isAdministrator = if ($IsWindows) {
@@ -842,6 +861,11 @@ function Split-SpsScriptArgument {
 			$index++
 			# Native process tokens are strings. Convert only actual Boolean parameters;
 			# string parameters containing "true" or "false" must remain literal strings.
+			if ($parameter.ParameterType.IsArray) {
+				if (-not $named.ContainsKey($parameterName)) { $named[$parameterName] = @() }
+				$named[$parameterName] += @($argumentList[$index])
+				continue
+			}
 			$named[$parameterName] = if ($parameter.ParameterType -eq [bool] -and $argumentList[$index] -is [string]) {
 				[Convert]::ToBoolean($argumentList[$index].TrimStart('$'))
 			}

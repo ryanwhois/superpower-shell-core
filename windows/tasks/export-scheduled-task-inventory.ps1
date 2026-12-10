@@ -40,16 +40,19 @@ if (-not $IncludeDisabled) {
 	$tasks = @($tasks | Where-Object State -NE 'Disabled')
 }
 
-$rows = foreach ($task in $tasks) {
+$rows = @(foreach ($task in $tasks) {
 	$info = $null
+	$status = 'OK'
 	try {
 		$info = $task | Get-ScheduledTaskInfo -ErrorAction Stop
 	}
 	catch {
+		$status = if ($_.Exception -is [UnauthorizedAccessException] -or $_.CategoryInfo.Category -in 'PermissionDenied','SecurityError') { 'DENIED' } else { 'ERROR' }
 		$info = $null
 	}
 
 	[PSCustomObject]@{
+		Status          = $status
 		TaskPath        = [string]$task.TaskPath
 		TaskName        = [string]$task.TaskName
 		State           = [string]$task.State
@@ -63,7 +66,7 @@ $rows = foreach ($task in $tasks) {
 		NextRunTime     = if ($info) { $info.NextRunTime } else { $null }
 		LastTaskResult  = if ($info) { $info.LastTaskResult } else { $null }
 	}
-}
+})
 
 $result = [PSCustomObject]@{
 	SchemaVersion = '1.0'

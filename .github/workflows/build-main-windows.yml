@@ -115,60 +115,17 @@ jobs:
           pwsh -NoLogo -NoProfile -File ./tests/test-standalone-tools.ps1 `
               -PackagePath (Join-Path "./output/release/$env:SPS_VERSION/windows" $packageName)
 
-      - name: Restore WinUI 3 project
+      - name: Build and collect the portable WinUI candidate
         shell: pwsh
-        working-directory: windows/ui/winui3
-        run: dotnet restore ./SuperpowerShell.UI/SuperpowerShell.UI.csproj
-
-      - name: Publish self-contained WinUI 3 application
-        shell: pwsh
-        working-directory: windows/ui/winui3
         env:
           SPS_VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $releaseDirectory = Join-Path $env:GITHUB_WORKSPACE "output/release/$env:SPS_VERSION/windows"
-          $portableDirectory = Join-Path $releaseDirectory 'winui3-portable'
-          dotnet publish ./SuperpowerShell.UI/SuperpowerShell.UI.csproj `
-              --configuration Release `
-              --runtime win-x64 `
-              --self-contained true `
-              --no-restore `
-              --output $portableDirectory `
-              /p:WindowsPackageType=None `
-              /p:WindowsAppSDKSelfContained=true `
-              /p:SelfContained=true `
-              /p:ApplicationManifest=
-
-          $windowsDestination = Join-Path $portableDirectory 'windows'
-          New-Item -ItemType Directory -Path $windowsDestination -Force | Out-Null
-          Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'windows') -Force |
-              Where-Object Name -notin @('ui', 'purple', '_restricted_red') |
-              Copy-Item -Destination $windowsDestination -Recurse -Force
-          Remove-Item -LiteralPath (Join-Path $windowsDestination 'cli/build-windows-standalone-tools.ps1') -Force
-          Remove-Item -LiteralPath (Join-Path $windowsDestination 'cli/standalone-launcher') -Recurse -Force
-          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'script-style') -Destination $portableDirectory -Recurse -Force
-          foreach ($notice in @('VERSION', 'LICENSE', 'THIRD-PARTY-NOTICES.md')) {
-              Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $notice) -Destination $portableDirectory -Force
-          }
-          Set-Content -LiteralPath (Join-Path $portableDirectory '.sps-core-distribution') -Value 'Core-only distribution; source extensions are disabled.' -Encoding utf8
-
-          $zipName = 'superpower-shell-ui-{0}-windows-x64-portable.zip' -f $env:SPS_VERSION
-          $zipPath = Join-Path $releaseDirectory $zipName
-          Compress-Archive -Path (Join-Path $portableDirectory '*') -DestinationPath $zipPath -CompressionLevel Optimal
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
-          try {
-              $forbiddenEntries = @($archive.Entries | Where-Object FullName -match '^windows/(?:purple|_restricted_red)(?:/|$)')
-              if ($forbiddenEntries.Count -gt 0) {
-                  throw "Release archive contains excluded private paths: $($forbiddenEntries.FullName -join ', ')"
-              }
-          }
-          finally {
-              $archive.Dispose()
-          }
-          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$zipHash  $zipName" | Set-Content -LiteralPath "$zipPath.sha256" -Encoding ascii
+          pwsh -NoLogo -NoProfile -File ./windows/ui/winui3/build-winui3.ps1 -Publish -Zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $name = 'superpower-shell-ui-{0}-windows-x64-portable.zip' -f $env:SPS_VERSION
+          $archive = Join-Path ./windows/ui/winui3/artifacts $name
+          Copy-Item -LiteralPath $archive, "$archive.sha256" -Destination "./output/release/$env:SPS_VERSION/windows"
 
       - name: Write build provenance
         shell: pwsh

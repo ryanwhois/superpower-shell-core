@@ -52,7 +52,11 @@ function Get-Statistic {
 		[ValidateSet('Average', 'Maximum', 'Minimum', 'Sum')][string]$Kind
 	)
 
-	if (@($Rows).Count -eq 0) { return 0 }
+	if (@($Rows).Count -eq 0) { return $null }
+	foreach ($row in $Rows) {
+		$field = $row.PSObject.Properties[$Property]
+		if ($null -eq $field -or $null -eq $field.Value) { return $null }
+	}
 	$result = switch ($Kind) {
 		'Average' { $Rows | Measure-Object -Property $Property -Average }
 		'Maximum' { $Rows | Measure-Object -Property $Property -Maximum }
@@ -60,7 +64,7 @@ function Get-Statistic {
 		'Sum'     { $Rows | Measure-Object -Property $Property -Sum }
 	}
 	$value = $result.$Kind
-	if ($null -eq $value) { return 0 }
+	if ($null -eq $value) { return $null }
 	return [math]::Round([double]$value, 2)
 }
 
@@ -153,7 +157,7 @@ if ($avgPagedPool -ge 1024 -or $avgNonPagedPool -ge 1024) {
 		-Recommendation 'Repeat after reboot and during idle. If a pool grows monotonically, use PoolMon or Windows Performance Recorder to attribute the kernel allocation tag.'
 }
 
-if (($avgPageReads + $avgPageWrites) -ge 50 -and $avgPhysicalMemory -ge 75) {
+if ($null -ne $avgPageReads -and $null -ne $avgPageWrites -and ($avgPageReads + $avgPageWrites) -ge 50 -and $avgPhysicalMemory -ge 75) {
 	Add-PlanAction -Domain 'System' -Subject 'Paging' -Severity 'Medium' -Score 65 `
 		-Finding "Paging averaged $avgPageReads reads/s and $avgPageWrites writes/s while physical memory averaged $avgPhysicalMemory%." `
 		-Recommendation 'Treat memory pressure as active rather than cosmetic; identify process growth and confirm page-file configuration.'
@@ -175,8 +179,12 @@ foreach ($group in $processGroups) {
 	$peakProcessCpu = Get-Statistic -Rows $rows -Property CpuPercent -Kind Maximum
 	$avgWorkingSet = Get-Statistic -Rows $rows -Property WorkingSetMB -Kind Average
 	$peakPrivateMemory = Get-Statistic -Rows $rows -Property PrivateMemoryMB -Kind Maximum
-	$workingSetGrowth = [math]::Round(([double]$latest.WorkingSetMB - [double]$rows[0].WorkingSetMB), 2)
-	$handleGrowth = [int]$latest.HandleCount - [int]$rows[0].HandleCount
+	$workingSetGrowth = if ($null -ne $latest.WorkingSetMB -and $null -ne $rows[0].WorkingSetMB) {
+		[math]::Round(($latest.WorkingSetMB - $rows[0].WorkingSetMB), 2)
+	}
+	$handleGrowth = if ($null -ne $latest.HandleCount -and $null -ne $rows[0].HandleCount) {
+		$latest.HandleCount - $rows[0].HandleCount
+	}
 	$protected = Test-ProtectedProcessName -Name ([string]$latest.ProcessName)
 	$subject = '{0} (PID {1})' -f $latest.ProcessName, $latest.ProcessId
 	$target = [PSCustomObject]@{
@@ -222,7 +230,7 @@ foreach ($group in $processGroups) {
 		}
 	}
 
-	if ([int]$latest.HandleCount -ge 5000 -or $handleGrowth -ge 500) {
+	if ($latest.HandleCount -ge 5000 -or $handleGrowth -ge 500) {
 		Add-PlanAction -Domain 'Process' -Subject $subject -Severity 'Medium' -Score 50 `
 			-Finding "Handle count reached $($latest.HandleCount) and changed by $handleGrowth over the retained samples." `
 			-Recommendation 'Repeat a longer collection to confirm monotonic handle growth before treating it as a leak.' `

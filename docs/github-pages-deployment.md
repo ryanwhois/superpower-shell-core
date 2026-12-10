@@ -10,7 +10,7 @@ Review the [public-release findings](./public-release-review.md) before deployin
 
 Use GitHub Pages if the Superpower Shell documentation is intended to be publicly readable. The repository is already hosted on GitHub, the output is fully static, custom Actions workflows are supported, TLS is automatic, and no application server is required.
 
-This checkout’s GitHub repository is private and owned by a personal account. GitHub Pages for a private personal repository requires GitHub Pro (or another eligible paid plan), and the published site is public. Access-controlled private Pages sites require an organization on GitHub Enterprise Cloud. Do not enable Pages if the documentation itself must remain private under the current account model.
+The maintained core repository is public. Its Pages workflow builds only core documentation.
 
 If private access is required without Enterprise Cloud, use a host that provides authentication or keep the generated site as an internal artifact. A private source repository alone does not make a Pages site private.
 
@@ -23,22 +23,22 @@ If private access is required without Enterprise Cloud, use a host that provides
 | Install | `npm.cmd ci` |
 | Build | `npm.cmd run docs:build` |
 | Output | `docs/.vitepress/dist/` |
-| GitHub project base path | `/superpower-shell/` |
+| GitHub project base path | `/superpower-shell-core/` |
 | Deployment workflow | `.github/workflows/docs-pages.yml` |
 
-The workflow sets `DOCS_BASE=/superpower-shell/` so generated asset and page URLs work at `https://rhughes42.github.io/superpower-shell/`. A future custom domain should use `/` instead and provide the matching DNS and Pages configuration.
+The workflow sets `DOCS_BASE=/superpower-shell-core/` so generated asset and page URLs work at `https://ryanwhois.github.io/superpower-shell-core/`. A future custom domain should use `/` instead and provide the matching DNS and Pages configuration.
 
 ## Enable GitHub Pages
 
 1. Review the entire documentation set for material that should not be public.
-2. Confirm the GitHub account has a plan that supports Pages from this private repository.
+2. Confirm that the selected repository is `ryanwhois/superpower-shell-core`.
 3. In repository **Settings → Pages**, choose **GitHub Actions** as the source.
 4. Merge or push the workflow and documentation changes to `main`.
 5. Manually dispatch **Deploy Documentation to GitHub Pages** from the Actions tab.
 6. Review the workflow and its reported environment URL.
 7. Confirm navigation, search, source links, and the responsible-use notice on the deployed site.
 
-Deployment is manual so merging documentation cannot publish a private repository’s contents by surprise. A separate check workflow builds and validates documentation changes on pull requests and pushes to `main`. The deployment workflow uses GitHub’s Pages artifact and deployment actions with only the permissions required by each job.
+Deployment is manual so merging documentation cannot publish a private repository’s contents by surprise. A separate workflow builds and validates documentation changes on relevant pull requests. The deployment workflow uses GitHub’s Pages artifact and deployment actions with only the permissions required by each job.
 
 ## Local Preview
 
@@ -48,7 +48,7 @@ npm.cmd run docs:build
 npm.cmd run docs:preview
 ```
 
-The preview uses a local root path. To reproduce the project-site base path locally, set `DOCS_BASE=/superpower-shell/` before the build.
+The preview uses a local root path. To reproduce the project-site base path locally, set `DOCS_BASE=/superpower-shell-core/` before the build.
 
 ## Publication Guardrails
 

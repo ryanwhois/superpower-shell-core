@@ -40,6 +40,7 @@ EOF
 done
 
 
+[[ -d "$INPUT_DIR" && -r "$INPUT_DIR" && -x "$INPUT_DIR" ]] || { lin_log_error "Unreadable input directory: $INPUT_DIR"; exit 1; }
 lin_prepare_output_paths "$OUTPUT_MARKDOWN"
 mkdir -p "$(dirname "$OUTPUT_MARKDOWN")"
 

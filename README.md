@@ -2,9 +2,9 @@
 
 See [Installation, Builds, and Releases](INSTALLATION.md) for independent CLI, autocomplete, UI, standalone and Linux setup. Linux investigation entry points include `run-linux-security-suite`, `run-linux-quick-triage`, `generate-linux-security-report`, `bootstrap-kali-toolkit`, and `authorized-surface-map`.
 
-[![Validate PowerShell Scripts](https://github.com/ryanwhois/superpower-shell/actions/workflows/test-powershell-scripts.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell/actions/workflows/test-powershell-scripts.yml)
-[![Run CI Smoke Suite](https://github.com/ryanwhois/superpower-shell/actions/workflows/run-test-suite.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell/actions/workflows/run-test-suite.yml)
-[![Check Documentation](https://github.com/ryanwhois/superpower-shell/actions/workflows/docs-check.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell/actions/workflows/docs-check.yml)
+[![Validate PowerShell Scripts](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/test-powershell-scripts.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/test-powershell-scripts.yml)
+[![Run CI Smoke Suite](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/run-test-suite.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/run-test-suite.yml)
+[![Check Documentation](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/docs-check.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/docs-check.yml)
 
 **Inspect systems, investigate problems, review evidence, and carry out deliberate maintenance across Windows and Linux.**
 

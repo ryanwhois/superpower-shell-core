@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Validate the shared-runtime Windows standalone tools distribution.
 .DESCRIPTION
@@ -259,7 +259,10 @@ try {
 	$diagnosticLauncher = Join-Path $extractRoot 'windows/utils/find-large-files.exe'
 	Assert-TamperRejected -Label 'Launcher' -Path $diagnosticLauncher -LauncherPath $diagnosticLauncher
 	Assert-TamperRejected -Label 'Script' -Path (Join-Path $extractRoot 'windows/utils/find-large-files.ps1') -LauncherPath $diagnosticLauncher
-	Assert-TamperRejected -Label 'Runtime' -Path $runtimePath -LauncherPath $diagnosticLauncher
+	foreach ($support in @('cloud-inventory.ps1', 'local-investigation.ps1')) {
+        Assert-TamperRejected -Label $support -Path (Join-Path $extractRoot "script-style/$support") -LauncherPath $diagnosticLauncher
+    }
+    Assert-TamperRejected -Label 'Runtime' -Path $runtimePath -LauncherPath $diagnosticLauncher
 	Assert-TamperRejected -Label 'Manifest' -Path $manifestPath -LauncherPath $diagnosticLauncher
 
 	$tamperedZip = Join-Path $temporaryRoot 'tampered.zip'

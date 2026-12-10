@@ -57,6 +57,24 @@ Set-Content -LiteralPath $env:SPS_EXTENSION_RESULT -Value $Value -NoNewline
     Assert-SpsEqual -Actual (Get-Content -LiteralPath $env:SPS_EXTENSION_RESULT -Raw) -Expected '--no-color' -Message 'An explicitly selected inert extension command must execute with literal values'
     Assert-SpsTest -Condition (-not (Test-Path -LiteralPath $env:SPS_EXTENSION_DISCOVERY_MARKER)) -Message 'Supplying a value must keep the fixture default inert'
 
+    # Reuse the same CLI module instance, with no explicit catalog refresh.
+    $marker = Join-Path $coreRoot '.sps-core-distribution'
+    Set-Content -LiteralPath $marker -Value 'core only'
+    Assert-SpsEqual -Actual (@(sps list --json | ConvertFrom-Json).Count) -Expected 1 -Message 'A new distribution marker must immediately hide cached extensions'
+    Remove-Item -LiteralPath $marker
+    Assert-SpsEqual -Actual (@(sps list --json | ConvertFrom-Json).Count) -Expected 2 -Message 'Removing the marker restores source discovery'
+    $env:SPS_PACKAGED_ROOT = $coreRoot
+    Assert-SpsEqual -Actual (@(sps list --json | ConvertFrom-Json).Count) -Expected 1 -Message 'Packaged execution must immediately hide cached extensions'
+    $env:SPS_PACKAGED_ROOT = $null
+    Assert-SpsEqual -Actual (@(sps list --json | ConvertFrom-Json).Count) -Expected 2 -Message 'Leaving packaged mode restores opted-in source extensions'
+    $otherCore = Join-Path $temporaryRoot 'alternate-core'
+    Copy-Item -LiteralPath $coreRoot -Destination $otherCore -Recurse
+    Rename-Item -LiteralPath (Join-Path $otherCore 'windows/test/core-probe.ps1') -NewName 'alternate-probe.ps1'
+    $env:SPS_TOOLKIT_ROOT = $otherCore
+    $alternate = @(sps list --json | ConvertFrom-Json)
+    Assert-SpsTest ($alternate.Name -contains 'alternate-probe' -and $alternate.Name -notcontains 'core-probe') 'Changing toolkit root switches cached core commands in the same process'
+    $env:SPS_TOOLKIT_ROOT = $coreRoot
+    Assert-SpsTest (@(sps list --json | ConvertFrom-Json).Name -contains 'core-probe') 'Returning to an earlier core selects its catalog'
     . (Join-Path $coreRuntime 'tool-runtime.ps1')
     Assert-SpsEqual -Actual (Resolve-SpsToolCommand -Name 'core-probe') -Expected (Join-Path $coreWindows 'core-probe.ps1') -Message 'Source runtime must resolve core dependencies'
     Assert-SpsEqual -Actual (Resolve-SpsToolCommand -Name 'extension-probe') -Expected (Join-Path $extensionWindows 'extension-probe.ps1') -Message 'Source runtime must resolve an opted-in companion dependency'
@@ -88,7 +106,7 @@ Set-Content -LiteralPath $env:SPS_EXTENSION_RESULT -Value $Value -NoNewline
     $env:SPS_EXTENSION_ROOT = $extensionRoot
     $builder = Join-Path $repositoryRoot 'windows/cli/build-windows-standalone-tools.ps1'
     $plan = & $builder -PlanOnly
-    Assert-SpsEqual -Actual $plan.ToolCount -Expected 120 -Message 'Standalone plans must remain core-only with an extension configured'
+    Assert-SpsEqual -Actual $plan.ToolCount -Expected 121 -Message 'Standalone plans must remain core-only with an extension configured'
 }
 finally {
     Remove-Module SuperpowerShell -Force -ErrorAction SilentlyContinue

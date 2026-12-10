@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Build or publish the Superpower Shell WinUI 3 application.
 .DESCRIPTION
@@ -58,11 +58,13 @@ function Write-Phase([string]$Message)
 
 function Invoke-DotNet([string[]]$Arguments)
 {
-    & dotnet @Arguments
-    if ($LASTEXITCODE -ne 0)
-    {
-        throw "dotnet failed with exit code $LASTEXITCODE."
+    Push-Location -LiteralPath $scriptRoot
+    try {
+        # The SDK resolver reads global.json from the process working directory.
+        & dotnet @Arguments
+        if ($LASTEXITCODE -ne 0) { throw "dotnet failed with exit code $LASTEXITCODE." }
     }
+    finally { Pop-Location }
 }
 
 function Get-PackageArtifacts([string]$Path)

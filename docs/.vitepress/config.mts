@@ -46,6 +46,7 @@ export default defineConfig({
         text: 'Start Here',
         items: [
           { text: 'Documentation Home', link: '/' },
+          { text: 'Windows command reference', link: '/command-reference' },
           { text: 'Responsible Use', link: '/responsible-use' },
           { text: 'Canonical Disclaimer', link: '/disclaimer' },
           { text: 'Cross-Platform Toolbox', link: '/cross-platform-toolbox' },

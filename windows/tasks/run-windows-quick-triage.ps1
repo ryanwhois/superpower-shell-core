@@ -4,6 +4,10 @@
 .DESCRIPTION
     Executes a bounded set of Windows host/network/persistence checks and emits
     quick-triage JSON/CSV manifests similar to the Linux quick triage flow.
+.PARAMETER IncludeDriftInventories
+    Include local scheduled task and Windows Update service inventories for saved-run comparisons.
+.PARAMETER Profile
+    Select QuickTriage or the four-step local desktop investigation.
 .PARAMETER OutputDirectory
     Output directory for triage artifacts.
 .PARAMETER DaysBack
@@ -28,7 +32,9 @@ param(
 
 	[string]$OutputJson = '',
 
-	[string]$OutputCsv = ''
+	[string]$OutputCsv = '',
+	[ValidateSet('QuickTriage','InvestigateThisPC')][string]$Profile = 'QuickTriage',
+	[switch]$IncludeDriftInventories
 )
 
 Set-StrictMode -Version Latest
@@ -39,6 +45,15 @@ if (-not (Test-Path -LiteralPath $toolRuntimePath -PathType Leaf)) {
 	throw "Shared tool runtime not found: $toolRuntimePath"
 }
 . (Resolve-Path -LiteralPath $toolRuntimePath)
+if ($Profile -eq 'InvestigateThisPC') {
+    $profileHelper = Join-Path (Split-Path -Parent $toolRuntimePath) 'local-investigation.ps1'
+    Assert-SpsPackageFile -Path $profileHelper
+    . $profileHelper
+    if (-not $OutputDirectory) { $OutputDirectory = Resolve-SpsToolOutputPath -RelativePath ("investigations/" + [guid]::NewGuid()) }
+    $ok = Invoke-SpsLocalInvestigation -Directory $OutputDirectory -SummaryJson $OutputJson -SummaryCsv $OutputCsv -IncludeDriftInventories:$IncludeDriftInventories
+    if (-not $ok) { throw "Investigation incomplete. Review $OutputDirectory/investigation.json." }
+    return
+}
 if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Resolve-SpsToolOutputPath -RelativePath 'run-windows-quick-triage' }
 Initialize-SpsTool -ScriptPath $PSCommandPath -OutputPath @($OutputCsv, $OutputDirectory, $OutputJson)
 
@@ -54,7 +69,7 @@ if ([string]::IsNullOrWhiteSpace($OutputCsv)) {
 	$OutputCsv = Join-Path $OutputDirectory 'windows-quick-triage.csv'
 }
 
-$artifactsDir = Join-Path $OutputDirectory 'artifacts'
+$artifactsDir = Join-Path $OutputDirectory ('artifacts/' + [guid]::NewGuid())
 if (-not (Test-Path -LiteralPath $artifactsDir)) {
 	New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
 }
@@ -102,8 +117,10 @@ function Invoke-TriageStep {
 	}
 
 	try {
+		$global:LASTEXITCODE = 0
 		& $Action
-		if ($SpsPackagedMode -and $LASTEXITCODE -ne 0) {
+		foreach ($file in @($StepOutputJson, $StepOutputCsv)) { if ($file -and -not [IO.File]::Exists($file)) { throw "Missing declared output: $file" } }
+		if ($LASTEXITCODE -ne 0) {
 			throw "Packaged child command exited with code $LASTEXITCODE."
 		}
 		Add-Result -Script $Name -Status 'OK' -OutputJson $StepOutputJson -OutputCsv $StepOutputCsv -Message 'Completed successfully.'

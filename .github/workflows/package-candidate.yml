@@ -1,0 +1,49 @@
+name: Verify unsigned package candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sps-candidates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            products: Cli,Portable,Standalone
+          - os: ubuntu-latest
+            products: Linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Set up the Windows build toolchain
+        if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 8.0.424
+
+      - name: Build and verify the selected commit
+        shell: pwsh
+        env:
+          SPS_CANDIDATE_PRODUCTS: ${{ matrix.products }}
+        run: |
+          ./packaging/build-candidate.ps1 -Revision $env:GITHUB_SHA -Product ($env:SPS_CANDIDATE_PRODUCTS -split ',')
+
+      - name: Retain candidate artifacts and verification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sps-unsigned-${{ runner.os }}-${{ github.sha }}
+          path: output/candidates/
+          if-no-files-found: warn
+          retention-days: 7

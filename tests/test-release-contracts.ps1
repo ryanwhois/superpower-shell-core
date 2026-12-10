@@ -28,7 +28,7 @@ try {
     $plan = & $builderPath -Version $version -OutputDirectory $plannedOutput -PlanOnly
     Assert-SpsEqual -Actual $plan.Version -Expected $version -Message 'PlanOnly must report the requested version'
     Assert-SpsEqual -Actual $plan.Architecture -Expected 'windows-x64' -Message 'The initial standalone architecture must remain Windows x64'
-    Assert-SpsEqual -Actual $plan.ToolCount -Expected 120 -Message 'PlanOnly must use the complete SPS catalog'
+    Assert-SpsEqual -Actual $plan.ToolCount -Expected 121 -Message 'PlanOnly must use the complete SPS catalog'
     Assert-SpsEqual -Actual $plan.RuntimeVersion -Expected '7.6.5' -Message 'PlanOnly must report the pinned portable runtime'
     Assert-SpsEqual -Actual $plan.RuntimeArchiveSha256 -Expected '32eb8f6cdce08f86e987d625a2733e54ac3e289ae7e1621b14c0b5bcec2434ea' -Message 'The portable runtime archive hash must stay pinned'
     Assert-SpsEqual -Actual $plan.RuntimeArchiveUrl -Expected 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.5/PowerShell-7.6.5-win-x64.zip' -Message 'The portable runtime archive URL must stay version-pinned'

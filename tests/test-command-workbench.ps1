@@ -44,7 +44,7 @@ public sealed class QuietMonitoring : SuperpowerShell.Monitoring.IMonitoringServ
 }
 '@
     $sources = @($importsPath)
-    $sources += @('Models/SpsParameter.cs', 'Models/SpsCommand.cs', 'Models/SpsStatus.cs', 'Models/SpsRunResult.cs', 'Services/CommandArgumentParser.cs', 'Services/CommandInvocationBuilder.cs', 'Services/SpsBridge.cs') | ForEach-Object { Join-Path $uiRoot $_ }
+    $sources += @('Models/SpsParameter.cs', 'Models/SpsCommand.cs', 'Models/SpsStatus.cs', 'Models/SpsRunResult.cs', 'Services/CommandArgumentParser.cs', 'Services/CommandInvocationBuilder.cs', 'Services/RunOutput.cs', 'Services/SpsBridge.cs') | ForEach-Object { Join-Path $uiRoot $_ }
     $sources += @('IMonitoringService.cs', 'MonitoringLevel.cs') | ForEach-Object { Join-Path $monitoringRoot $_ }
     Add-Type -LiteralPath $sources -CompilerOptions '/nullable:enable'
 
@@ -124,9 +124,11 @@ param(
     [switch]$Enabled = $true,
     [bool]$Flag = $true,
     [ValidateSet('Read', 'Write')][string]$Mode = 'Read',
+    [string[]]$Names,
+    [Parameter(ParameterSetName = 'Other')][string]$Other,
     [Parameter(Mandatory, ParameterSetName = 'Alternate')][string]$Alternate
 )
-[pscustomobject]@{ Value = $Value; Enabled = [bool]$Enabled; Flag = $Flag } | ConvertTo-Json | Set-Content -LiteralPath $ResultPath
+[pscustomobject]@{ Value = $Value; Enabled = [bool]$Enabled; Flag = $Flag; Names = $Names } | ConvertTo-Json | Set-Content -LiteralPath $ResultPath
 '@
     Set-Content -LiteralPath (Join-Path $fixtureWindows 'inert-command.ps1') -Encoding utf8 -Value @'
 param([string]$Computed = $(Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'default ran'))
@@ -170,6 +172,8 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     # Alternate is mandatory only in its own set; the fixture uses that set here
     # to prove metadata stays conservative without requiring any privileged action.
     $values['Alternate'] = 'fixture'
+    $values['Names'] = "path with spaces`n東京`n`n-end"
+    Assert-SpsTest (($probe.ParameterDetails | Where-Object Name -eq Alternate).RequiredInSets -contains 'Alternate') 'Parameter sets retain conditional requirements'
     $result = $bridge.RunToolAsync($probe, $values, [string[]]@()).GetAwaiter().GetResult()
     Assert-SpsEqual -Actual $result.ExitCode -Expected 0 -Message "A real child process must accept guided values: $($result.Error)"
     if (-not $result.Success) { throw "Fixture failed: $($result.Error)" }
@@ -177,6 +181,10 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     Assert-SpsEqual -Actual $forwarded.Value -Expected 'false' -Message 'String false must remain a string across the child process'
     Assert-SpsEqual -Actual $forwarded.Enabled -Expected $false -Message 'False must disable a switch whose default is true'
     Assert-SpsEqual -Actual $forwarded.Flag -Expected $false -Message 'Boolean parameters must bind false across a native process boundary'
+    Assert-SpsEqual ($forwarded.Names -join '|') 'path with spaces|東京||-end' 'Literal array elements survive native transport'
+    $values['Other'] = 'conflict'
+    Assert-SpsThrow { $bridge.RunToolAsync($probe,$values,[string[]]@()).GetAwaiter().GetResult() } 'Incompatible sets are rejected before execution' -MessagePattern '*parameter set*'
+    $values.Remove('Other')
     $values['Value'] = ''
     $result = $bridge.RunToolAsync($probe, $values, [string[]]@()).GetAwaiter().GetResult()
     Assert-SpsEqual -Actual $result.ExitCode -Expected 0 -Message 'An intentionally empty native argument must run successfully'
@@ -229,9 +237,9 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     $env:SPS_UI_SPS_SCRIPT = Join-Path $temporaryRoot 'delayed-fixture.ps1'
     Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Encoding utf8 -Value @'
 param([string]$Command)
+[Console]::Out.Write(('x' * 80000) + 'fixture started')
+[Console]::Error.Write('fixture diagnostic')
 Set-Content -LiteralPath $env:SPS_WORKBENCH_PID -Value $PID
-[Console]::Out.WriteLine('fixture started')
-[Console]::Error.WriteLine('fixture diagnostic')
 Start-Sleep -Seconds 30
 '@
     $delayedBridge = [SuperpowerShell.UI.Services.SpsBridge]::new($monitoring, $debugPath)
@@ -239,13 +247,18 @@ Start-Sleep -Seconds 30
     $values.Clear()
     $cancelSource = [Threading.CancellationTokenSource]::new()
     try {
-        $pending = $delayedBridge.RunToolAsync($cancelCommand, $values, [string[]]@(), $cancelSource.Token)
+        $live = [SuperpowerShell.UI.Services.RunOutput]::new()
+        $pending = $delayedBridge.RunToolAsync($cancelCommand, $values, [string[]]@(), $cancelSource.Token,$live)
         $startupTimer = [Diagnostics.Stopwatch]::StartNew()
         while (-not (Test-Path -LiteralPath $env:SPS_WORKBENCH_PID) -and $startupTimer.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
         Assert-SpsTest -Condition (Test-Path -LiteralPath $env:SPS_WORKBENCH_PID) -Message 'The cancellation fixture must reach its running state'
         $childProcessId = [int](Get-Content -LiteralPath $env:SPS_WORKBENCH_PID -Raw)
+        while ($live.Output -notmatch 'fixture started' -and $startupTimer.Elapsed.TotalSeconds -lt 12) { Start-Sleep -Milliseconds 20 }
+        Assert-SpsTest ($live.Output.StartsWith('[Earlier output truncated]') -and $live.Output.Length -lt 66000) 'Oversized partial lines are visible and bounded during execution'
         $cancelSource.Cancel()
-        Assert-SpsThrow -Action { $pending.GetAwaiter().GetResult() } -Message 'Cancellation must propagate to the caller' -MessagePattern '*canceled*'
+        $cancelled = $pending.GetAwaiter().GetResult()
+        Assert-SpsTest $cancelled.Cancelled 'Cancellation returns a partial result'
+        Assert-SpsTest ($cancelled.Output -match 'fixture started' -and $cancelled.Error -match 'fixture diagnostic') 'Both partial streams survive cancellation'
         Assert-SpsTest -Condition ($null -eq (Get-Process -Id $childProcessId -ErrorAction SilentlyContinue)) -Message 'Cancellation must wait for the actual child process to exit'
     }
     finally { $cancelSource.Cancel(); $cancelSource.Dispose() }

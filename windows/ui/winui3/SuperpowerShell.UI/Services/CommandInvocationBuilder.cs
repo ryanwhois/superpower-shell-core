@@ -28,6 +28,11 @@ public static class CommandInvocationBuilder
 		var metadata = command.ParameterDetails.ToDictionary(parameter => parameter.Name, StringComparer.OrdinalIgnoreCase);
 		if (rawArguments.Count == 0)
 		{
+			var setOptions = command.ParameterDetails.SelectMany(p => p.ParameterSets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+			var selected = command.ParameterDetails.Where(p => values.ContainsKey(p.Name) && p.ParameterSets.Count > 0).ToArray();
+			if (selected.Length > 0 && !setOptions.Any(set => selected.All(p => p.ParameterSets.Contains(set, StringComparer.OrdinalIgnoreCase)) &&
+				command.ParameterDetails.Where(p => p.RequiredInSets.Contains(set, StringComparer.OrdinalIgnoreCase)).All(p => values.ContainsKey(p.Name))))
+				throw new InvalidOperationException("The selected fields must satisfy one parameter set. Check the set and required-field labels.");
 			var missing = command.ParameterDetails.Where(parameter => parameter.IsMandatory && !values.ContainsKey(parameter.Name)).Select(parameter => $"-{parameter.Name}").ToArray();
 			if (missing.Length > 0)
 			{
@@ -57,6 +62,16 @@ public static class CommandInvocationBuilder
 					throw new InvalidOperationException($"-{entry.Key} must be true or false.");
 				}
 				arguments.Add($"-{entry.Key}:${enabled.ToString().ToLowerInvariant()}");
+				continue;
+			}
+			if (parameter?.IsArray == true)
+			{
+				foreach (var item in value.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+				{
+					if (parameter.ValidateSet.Count > 0 && !parameter.ValidateSet.Contains(item, StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException($"Invalid value for -{entry.Key}: {item}");
+					arguments.Add($"-{entry.Key}");
+					arguments.Add(item);
+				}
 				continue;
 			}
 			if (parameter is { ValidateSet.Count: > 0 } && !parameter.ValidateSet.Contains(value, StringComparer.OrdinalIgnoreCase))
