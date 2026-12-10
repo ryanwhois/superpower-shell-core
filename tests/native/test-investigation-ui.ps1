@@ -50,6 +50,7 @@ if ($Scenario -eq 'Local') {
     $start.Environment['SPS_NATIVE_FIXTURE_SCENARIO'] = $Scenario
 }
 
+$start.Environment['SPS_UI_USAGE_DIRECTORY'] = Join-Path $scratch 'usage'
 $start.Environment['SPS_DISABLE_UPDATE_CHECK'] = '1'
 $start.Environment['SPS_NATIVE_FIXTURE_ID'] = $id
 $start.Environment['SPS_NATIVE_FIXTURE_DIR'] = $scratch
@@ -138,11 +139,23 @@ try {
     [void](Wait-For 'enabled guided command' { if ($button.Current.IsEnabled) { $true } })
     if (-not $button.Current.Name) { throw 'Missing investigation accessible name.' }
     [void](Wait-For 'loaded command catalog' { (Find-In $window Id 'CommandCountText').Current.Name -match '[1-9][0-9]* of [1-9]' } 60)
-    [void][SpsNativeWindow]::SetWindowPos($process.MainWindowHandle,[IntPtr]::Zero,0,0,1200,820,6)
+    foreach ($width in @(740, 1200)) {
+        if (-not [SpsNativeWindow]::SetWindowPos($process.MainWindowHandle,[IntPtr]::Zero,0,0,$width,760,6)) { throw 'Resize failed.' }
+        [void](Wait-For "visible header and execution controls at $width" {
+            $bounds = $window.Current.BoundingRectangle
+            foreach ($control in @('HeaderText','InvestigatePC','RunButton')) {
+                $element = Find-In $window Id $control
+                if (!$element -or $element.Current.IsOffscreen) { return $false }
+                $box = $element.Current.BoundingRectangle
+                if ($box.IsEmpty -or !$bounds.Contains($box)) { return $false }
+            }
+            return $true
+        })
+    }
     [void][SpsNativeWindow]::SetForegroundWindow($process.MainWindowHandle)
     $button.SetFocus()
     Send-ScopedKey '{ENTER}'
-    [void](Find-Control Name 'Investigate this PC')
+    [void](Find-Control Name 'Investigate This PC')
     $scope = Wait-For 'collection scope' {
         $elements = $window.FindAll($desc, [Windows.Automation.PropertyCondition]::new($uia::ControlTypeProperty,[Windows.Automation.ControlType]::Text))
         $elements | Where-Object { $_.Current.Name -like '*Collect local host facts*' } | Select-Object -First 1
@@ -156,7 +169,7 @@ try {
     }
     Click-Control (Find-Control Id PrimaryButton)
     if ($Scenario -ne 'Cancelled') {
-        [void](Wait-For 'investigation results' { Find-In $window Name 'Investigation results' } 240)
+        [void](Wait-For 'investigation results' { Find-In $window Name 'Investigation Results' } 240)
         $savedManifest = Join-Path $runDir 'investigation.json'
         $actual = Get-Content -LiteralPath $savedManifest -Raw | ConvertFrom-Json
         $expectedStatus = switch ($Scenario) { Completed { 'Completed' } Unavailable { 'Partial' } Local { $actual.Status } }
@@ -189,7 +202,7 @@ try {
         if ($output -and (Read-Text $output) -match 'Synthetic collection in progress') { $true }
     } 40)
     Click-Control (Find-Control Id CancelRunButton)
-    [void](Find-Control Name 'Investigation results')
+    [void](Find-Control Name 'Investigation Results')
     $preview = Find-Control Name 'Evidence preview'
     $choices = Find-Control Name 'Investigation evidence files'
     $choices.SetFocus()
@@ -202,14 +215,14 @@ try {
     $runDir = (Get-Content -LiteralPath $lastFile -Raw).Trim()
     $savedManifest = Join-Path $runDir 'investigation.json'
     $summaryPath = Join-Path $scratch 'summary.txt'
-    Click-Control (Find-Control Name 'Export summary')
+    Click-Control (Find-Control Name 'Export Summary')
     Complete-Picker $summaryPath
     [void](Wait-For 'exported cancelled summary' {
         if (Test-Path -LiteralPath $summaryPath) { (Get-Content -LiteralPath $summaryPath -Raw) -match '(?s)Cancelled.*synthetic local collector' }
     })
     Click-Control (Find-Control Id OpenInvestigationButton)
     Complete-Picker $savedManifest
-    [void](Find-Control Name 'Investigation results')
+    [void](Find-Control Name 'Investigation Results')
     $reopened = Find-Control Name 'Investigation evidence files'
     if (-not $reopened.Current.IsEnabled) { throw 'Reopened evidence is disabled.' }
     [void](Wait-For 'reopened cancellation summary' {

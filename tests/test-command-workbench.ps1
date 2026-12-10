@@ -61,6 +61,10 @@ public sealed class QuietMonitoring : SuperpowerShell.Monitoring.IMonitoringServ
     Assert-SpsThrow -Action { [SuperpowerShell.UI.Services.CommandArgumentParser]::Parse("'unfinished") } -Message 'Unclosed single quotes must be rejected'
 
     $command = [SuperpowerShell.UI.Models.SpsCommand]::new()
+    $command.Name = 'assert-task-baseline'
+    Assert-SpsEqual -Actual $command.DisplayTitle -Expected 'Check Scheduled Tasks Against a Baseline' -Message 'Curated titles must describe the operation'
+    $command.Name = 'new-dns-report'
+    Assert-SpsEqual -Actual $command.DisplayTitle -Expected 'New DNS Report' -Message 'Fallback titles must preserve technical acronyms'
     $command.Name = 'probe-command'
     $command.SupportsShouldProcess = $true
     $definitions = @(

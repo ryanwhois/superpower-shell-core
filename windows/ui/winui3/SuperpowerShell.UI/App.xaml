@@ -71,7 +71,7 @@
 				<Setter Property="CornerRadius"
 						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
-						Value="{StaticResource SpsSpacingX16}"/>
+						Value="{StaticResource SpsSpacingX8}"/>
 			</Style>
 
 			<Style x:Key="PageTitleStyle"
@@ -188,6 +188,7 @@
 
 			<Style x:Key="ListItemStyle"
 				   TargetType="ListViewItem">
+				<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
 				<Setter Property="Background"
 						Value="Transparent"/>
 				<Setter Property="Foreground"
@@ -195,7 +196,7 @@
 				<Setter Property="CornerRadius"
 						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
-						Value="{StaticResource SpsSpacingX8}"/>
+						Value="0"/>
 				<Setter Property="Margin"
 						Value="0,2"/>
 			</Style>
@@ -289,7 +290,7 @@
 				<Setter Property="CornerRadius"
 						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
-						Value="{StaticResource SpsSpacingX14}"/>
+						Value="{StaticResource SpsSpacingX8}"/>
 			</Style>
 
 			<Style x:Key="HeaderMetaTextStyle"
@@ -417,7 +418,7 @@
 				<Setter Property="BorderThickness"
 						Value="0,0,0,1"/>
 				<Setter Property="Padding"
-						Value="{StaticResource SpsSpacingX10}"/>
+						Value="8,5"/>
 			</Style>
 
 			<Style x:Key="CategoryPillButtonStyle"

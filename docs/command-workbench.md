@@ -4,7 +4,7 @@ The Windows desktop app turns the SPS catalog into a searchable, typed command f
 
 ## Investigate this PC
 
-Select **Investigate this PC** to review the local collection and its output directory. **Run** collects host facts, installed software, up to 300 service records and a ten-second performance sample. Results show the coverage of each step. Select a JSON or CSV artifact to read a text preview, or export the summary. **Open investigation** reopens the saved `investigation.json` offline.
+Select **Investigate This PC** to review the local collection and its output directory. **Run** collects host facts, installed software, up to 300 service records and a ten-second performance sample. Results show the coverage of each step. Select a JSON or CSV artifact to read a text preview, or export the summary. **Open Investigation** reopens the saved `investigation.json` offline.
 
 PowerShell uses the same profile. Supply a new directory for each run.
 
@@ -12,9 +12,15 @@ PowerShell uses the same profile. Supply a new directory for each run.
 sps run-windows-quick-triage -Profile InvestigateThisPC -OutputDirectory (Join-Path $PWD ([guid]::NewGuid().ToString()))
 ```
 
-To compare two saved runs, choose **Compare investigations**, select the earlier and later manifests, and run the comparison. Each section shows its coverage and the changes supported by those observations. For task and update comparisons, select the additional inventories on both runs or pass `-IncludeDriftInventories` on the CLI.
+To compare two saved runs, choose **Compare Investigations**, select the earlier and later manifests, and run the comparison. Each section shows its coverage and the changes supported by those observations. For task and update comparisons, select the additional inventories on both runs or pass `-IncludeDriftInventories` on the CLI.
 
 The workbench retains the last 65,536 characters of each process stream and marks truncated output. Cancelling retains the available output in history and completed steps on disk. A run interrupted before finalisation reopens as incomplete.
+
+## Usage Statistics
+
+Open **History & Diagnostics** and choose **Usage Statistics** to see how often a command was selected, started and finished, its failed and cancelled runs, and its mean completed duration. This covers commands dispatched by the desktop workbench, including guided investigations. Direct CLI invocations are outside this count.
+
+Each workbench window writes an ordered JSON Lines journal to `%LOCALAPPDATA%\SuperpowerShell\ui\usage`. The sequence number orders events within a window. UTC timestamps allow comparison across windows. Run IDs connect start and finish events, so an unmatched start remains visible after an interruption. Records contain the catalogue command identifier, outcome and duration. Debug logs and command results remain separately available.
 
 ## First Run
 

@@ -17,7 +17,7 @@
 
 		<Border Grid.Row="0"
 				Style="{StaticResource HeaderCardStyle}">
-			<Grid ColumnDefinitions="*,Auto,Auto"
+			<Grid ColumnDefinitions="Auto,Auto,*"
 				  ColumnSpacing="16">
 				<StackPanel Spacing="4"
 							VerticalAlignment="Center">
@@ -34,7 +34,7 @@
 					<TextBlock
 						x:Name="HeaderSubtitle"
 						Style="{StaticResource CaptionTextStyle}"
-						Text="Discover, configure, and run Windows automation from one workspace."/>
+						Text="Windows Command Workbench"/>
 					<StackPanel Orientation="Horizontal"
 								Spacing="6">
 						<TextBlock
@@ -50,7 +50,7 @@
 					</StackPanel>
 				</StackPanel>
 
-				<StackPanel x:Name="UserProfilePanel" Grid.Column="1" Width="220" Spacing="4" VerticalAlignment="Center">
+				<StackPanel x:Name="UserProfilePanel" Grid.Column="1" Width="195" Spacing="4" VerticalAlignment="Center">
     <TextBlock x:Name="ProfileText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
     <TextBlock x:Name="ProfileMetaText" Style="{StaticResource HeaderMetaSubtleTextStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -59,14 +59,17 @@
     </StackPanel>
 </StackPanel>
 <CommandBar
-					x:Name="HeaderCommandBar"
+					x:Name="HeaderCommandBar" VerticalAlignment="Center" HorizontalAlignment="Stretch"
 					Grid.Column="2"
 					AutomationProperties.Name="Application commands"
 					DefaultLabelPosition="Right"
 					IsOpen="False">
-					<AppBarButton x:Name="InvestigateButton" Label="Investigate this PC" Style="{StaticResource PrimaryCommandButtonStyle}" Icon="Find" Click="Investigate_Click" AutomationProperties.AutomationId="InvestigatePC"/>
-                    <AppBarButton x:Name="CompareInvestigationsButton" Label="Compare investigations" Icon="Switch" Click="CompareInvestigations_Click"/>
-                    <AppBarButton x:Name="OpenInvestigationButton" Label="Open investigation" Icon="OpenFile" Click="OpenInvestigation_Click"/>
+				<CommandBar.PrimaryCommands>
+					<AppBarButton x:Name="InvestigateButton" Label="Investigate This PC" Style="{StaticResource PrimaryCommandButtonStyle}" Icon="Find" Click="Investigate_Click" AutomationProperties.AutomationId="InvestigatePC"/>
+                    <AppBarButton x:Name="CompareInvestigationsButton" Label="Compare Investigations" Icon="Switch" Click="CompareInvestigations_Click"/>
+                    <AppBarButton x:Name="OpenInvestigationButton" Label="Open Investigation" Icon="OpenFile" Click="OpenInvestigation_Click"/>
+				</CommandBar.PrimaryCommands>
+				<CommandBar.SecondaryCommands>
                     <AppBarButton
 						x:Name="RefreshButton"
 						Click="RefreshButton_Click"
@@ -77,22 +80,23 @@
 						x:Name="OpenLogFolderButton"
 						Click="OpenLogFolderButton_Click"
 						Icon="OpenLocal"
-						Label="Open logs"
+						Label="Open Logs"
 						Style="{StaticResource SecondaryCommandButtonStyle}"/>
 					<AppBarButton
 						x:Name="CopyInvocationButton"
 						Click="CopyInvocationButton_Click"
 						Icon="Copy"
-						Label="Copy last run"
+						Label="Copy Last Run"
 						Style="{StaticResource SecondaryCommandButtonStyle}"/>
-				</CommandBar>
+				</CommandBar.SecondaryCommands>
+                </CommandBar>
 			</Grid>
 		</Border>
 
 		<InfoBar
 			x:Name="OperationInfoBar"
 			Grid.Row="1"
-			Margin="0,12,0,0"
+			Margin="0,6,0,0"
 			AutomationProperties.LiveSetting="Polite"
 			IsClosable="True"
 			IsOpen="False"
@@ -101,8 +105,7 @@
 
 		<Border
 			Grid.Row="2"
-			Margin="0,12,0,0"
-			Style="{StaticResource AppCardStyle}">
+			Margin="0,6,0,0">
 			<Grid x:Name="ShellGrid">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition x:Name="BrowserColumn"
@@ -128,7 +131,7 @@
 					Style="{StaticResource AppCardStyle}">
 					<Grid
 						RowDefinitions="Auto,Auto,Auto,*"
-						RowSpacing="10">
+						RowSpacing="6">
 						<Grid
 							Grid.Row="0"
 							ColumnDefinitions="*,Auto"
@@ -170,22 +173,22 @@
     <ComboBox x:Name="CategoryCombo" HorizontalAlignment="Stretch"
         Style="{StaticResource ComboInputStyle}" AutomationProperties.Name="Command category"
         SelectionChanged="CategoryCombo_SelectionChanged"/>
-    <Expander x:Name="QuickAccessExpander" Header="Pinned, recent and categories" IsExpanded="False"
+    <Expander x:Name="QuickAccessExpander" Header="Pinned, Recent and Categories" IsExpanded="False"
         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
         <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="8">
                 <TextBlock x:Name="CategoryCountText" Style="{StaticResource CaptionTextStyle}"/>
                 <ItemsControl x:Name="CategoryPills"/>
-                <ComboBox x:Name="SortCombo" Header="Sort commands" HorizontalAlignment="Stretch"
+                <ComboBox x:Name="SortCombo" Header="Sort Commands" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Sort commands" SelectionChanged="SortCombo_SelectionChanged">
                     <ComboBoxItem Content="Name" Tag="Name"/>
                     <ComboBoxItem Content="Category" Tag="Category"/>
                 </ComboBox>
-                <TextBlock x:Name="PinnedCommandHeaderText" FontWeight="SemiBold" Text="Pinned commands"/>
+                <TextBlock x:Name="PinnedCommandHeaderText" FontWeight="SemiBold" Text="Pinned Commands"/>
                 <TextBlock x:Name="NoPinnedCommandsText" Text="Pin a command with Ctrl+P." Style="{StaticResource CaptionTextStyle}"/>
                 <ItemsControl x:Name="PinnedCommandPills"/>
-                <Button x:Name="ClearPinnedButton" Content="Clear pinned commands" Click="ClearPinnedButton_Click"/>
-                <TextBlock x:Name="RecentCommandHeaderText" FontWeight="SemiBold" Text="Recent commands"/>
+                <Button x:Name="ClearPinnedButton" Content="Clear Pinned Commands" Click="ClearPinnedButton_Click"/>
+                <TextBlock x:Name="RecentCommandHeaderText" FontWeight="SemiBold" Text="Recent Commands"/>
                 <TextBlock x:Name="NoRecentCommandsText" Text="Completed commands appear here." Style="{StaticResource CaptionTextStyle}"/>
                 <ItemsControl x:Name="RecentCommandPills"/>
             </StackPanel>
@@ -210,10 +213,10 @@
 										<Border Style="{StaticResource CommandTileStyle}">
 											<StackPanel Spacing="4">
 												<TextBlock FontWeight="SemiBold"
-														   Text="{Binding Name}"
+														   Text="{Binding DisplayTitle}"
 														   TextTrimming="CharacterEllipsis"/>
 												<TextBlock Style="{StaticResource CaptionTextStyle}"
-														   Text="{Binding Category}"/>
+														   Text="{Binding CategoryTitle}"/>
 												<TextBlock
 													MaxLines="2"
 													Style="{StaticResource CaptionTextStyle}"
@@ -234,8 +237,8 @@
 					Grid.Column="2"
 					Style="{StaticResource AppCardStyle}">
 					<Grid
-						RowDefinitions="Auto,12,*"
-						RowSpacing="10">
+						RowDefinitions="Auto,*"
+						RowSpacing="6">
 						<Grid Grid.Row="0"
 							  ColumnDefinitions="*,Auto"
 							  ColumnSpacing="8">
@@ -243,7 +246,7 @@
 								<TextBlock
 									x:Name="CommandNameText"
 									Style="{StaticResource SectionTitleStyle}"
-									Text="Select a command"/>
+									Text="Select a Command"/>
 								<TextBlock
 									x:Name="CommandSynopsisText"
 									Style="{StaticResource CaptionTextStyle}"
@@ -256,8 +259,8 @@
 							</StackPanel>
 							<StackPanel
 								Grid.Column="1"
-								HorizontalAlignment="Right"
-								Spacing="8">
+								HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Top"
+								Spacing="4">
 								<Button
 									x:Name="FavoriteCommandButton"
 									AutomationProperties.Name="Pin selected command"
@@ -278,7 +281,7 @@
 									<StackPanel Orientation="Horizontal"
 												Spacing="4">
 										<SymbolIcon Symbol="OpenFile"/>
-										<TextBlock Text="Open file"/>
+										<TextBlock Text="Open File"/>
 									</StackPanel>
 								</Button>
 							</StackPanel>
@@ -286,7 +289,7 @@
 
 						<TabView
 							x:Name="WorkbenchTabs"
-							Grid.Row="2"
+							Grid.Row="1"
 							HorizontalContentAlignment="Stretch"
 							IsAddTabButtonVisible="False"
 							Style="{StaticResource TabViewStyle}"
@@ -299,9 +302,9 @@
 								HorizontalContentAlignment="Stretch"
 								VerticalContentAlignment="Stretch"
 								IsClosable="False">
-								<Grid Padding="0,12,0,0"
-									  RowDefinitions="*,Auto,Auto"
-									  RowSpacing="10">
+								<Grid Padding="6,6,6,0"
+									  RowDefinitions="*,Auto"
+									  RowSpacing="6">
 									<ScrollViewer
 										Grid.Row="0"
 										VerticalScrollBarVisibility="Auto"
@@ -309,7 +312,7 @@
 										AutomationProperties.Name="Command parameters">
 										<StackPanel
 											HorizontalAlignment="Stretch"
-											Spacing="16">
+											Spacing="8">
 											<StackPanel Spacing="4">
 												<TextBlock
 													FontWeight="SemiBold"
@@ -325,7 +328,7 @@
 <StackPanel Spacing="6">
 												<TextBlock
 													FontWeight="SemiBold"
-													Text="Advanced arguments"/>
+													Text="Advanced Arguments"/>
 												<TextBlock
 													Style="{StaticResource CaptionTextStyle}"
 													Text="Quote values containing spaces. Backslashes stay literal. Use two matching quotes inside a quoted value to include that quote. Arguments are appended after the fields above."/>
@@ -339,11 +342,8 @@
 													TextWrapping="NoWrap"/>
 
 											</StackPanel>
-										</StackPanel>
-									</ScrollViewer>
-
-									<StackPanel Grid.Row="1" Spacing="6">
-    <CheckBox x:Name="WhatIfCheckBox" Content="Preview changes (-WhatIf)" Visibility="Collapsed"
+<StackPanel Spacing="4">
+    <CheckBox x:Name="WhatIfCheckBox" Content="Preview Changes (-WhatIf)" Visibility="Collapsed"
         AutomationProperties.HelpText="Ask a command supporting ShouldProcess to preview its changes."
         Checked="WhatIfCheckBox_Changed" Unchecked="WhatIfCheckBox_Changed"/>
     <TextBlock
@@ -352,14 +352,15 @@
 													Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
 													TextWrapping="Wrap"
 													Visibility="Collapsed"/>
-<TextBlock Text="Command preview" FontWeight="SemiBold"/>
+<TextBlock Text="Command Preview" FontWeight="SemiBold"/>
     <TextBlock x:Name="CommandPreviewText" Text="Select a command to configure it."
         FontFamily="Consolas" IsTextSelectionEnabled="True" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
         AutomationProperties.Name="PowerShell command preview"/>
 </StackPanel>
-<CommandBar
-										Grid.Row="2"
-										Margin="0,12,0,0"
+</StackPanel>
+</ScrollViewer>
+<CommandBar Grid.Row="1"
+										Margin="0,6,0,0"
 										HorizontalAlignment="Stretch"
 										AutomationProperties.Name="Command execution controls"
 										DefaultLabelPosition="Right">
@@ -370,7 +371,7 @@
 											IsEnabled="False"
 											Label="Run"
 											Style="{StaticResource PrimaryCommandButtonStyle}"/>
-										<AppBarButton x:Name="CopyPreviewButton" Icon="Copy" Label="Copy command" IsEnabled="False" Click="CopyPreviewButton_Click"/>
+										<AppBarButton x:Name="CopyPreviewButton" Icon="Copy" Label="Copy Command" IsEnabled="False" Click="CopyPreviewButton_Click"/>
 <AppBarButton x:Name="CancelButton"
 											Click="CancelButton_Click"
 											Icon="Stop"
@@ -393,7 +394,7 @@
 									VerticalScrollBarVisibility="Auto">
 									<Grid
 										MinHeight="500"
-										Padding="0,12,0,0"
+										Padding="6,6,6,0"
 										RowDefinitions="Auto,Auto,3*,Auto,*"
 										RowSpacing="8">
 										<Grid Grid.Row="0"
@@ -404,7 +405,7 @@
 												Spacing="10">
 												<TextBlock
 													FontWeight="SemiBold"
-													Text="Command output"/>
+													Text="Command Output"/>
 												<TextBlock
 													x:Name="ExitCodeText"
 													AutomationProperties.LiveSetting="Polite"
@@ -418,14 +419,14 @@
 												<AppBarButton
 													Click="CopyOutputButton_Click"
 													Icon="Copy"
-													Label="Copy output"
+													Label="Copy Output"
 													Style="{StaticResource SecondaryCommandButtonStyle}"/>
-												<AppBarButton x:Name="CancelRunButton" Icon="Stop" Label="Cancel run" IsEnabled="False" Click="CancelButton_Click"/>
-<AppBarButton x:Name="SaveResultsButton" Icon="Save" Label="Save results" IsEnabled="False" Click="SaveResultsButton_Click"/>
+												<AppBarButton x:Name="CancelRunButton" Icon="Stop" Label="Cancel Run" IsEnabled="False" Click="CancelButton_Click"/>
+<AppBarButton x:Name="SaveResultsButton" Icon="Save" Label="Save Results" IsEnabled="False" Click="SaveResultsButton_Click"/>
 <AppBarButton x:Name="ClearOutputButton"
 													Click="ClearOutputButton_Click"
 													Icon="Clear"
-													Label="Clear output"
+													Label="Clear Output"
 													Style="{StaticResource SecondaryCommandButtonStyle}"/>
 											</CommandBar>
 										</Grid>
@@ -446,13 +447,13 @@
 										<TextBlock
 											Grid.Row="3"
 											Style="{StaticResource CommandHeaderStyle}"
-											Text="Error output"/>
+											Text="Error Output"/>
 										<TextBox
 											x:Name="ErrorTextBox"
 											Grid.Row="4"
 											MinHeight="96"
 											MaxHeight="180"
-											AutomationProperties.Name="Error output"
+											AutomationProperties.Name="Error Output"
 											Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
 											PlaceholderText="Errors and warnings will appear here."
 											Style="{StaticResource ConsoleTextBoxStyle}"/>
@@ -463,14 +464,14 @@
 							<TabViewItem
 								x:Name="DiagnosticsTab"
 								AutomationProperties.Name="History and diagnostics"
-								Header="History &amp; diagnostics"
+								Header="History &amp; Diagnostics"
 								HorizontalContentAlignment="Stretch"
 								VerticalContentAlignment="Stretch"
 								IsClosable="False">
-								<Grid Padding="0,12,0,0"
-									  RowDefinitions="Auto,200,Auto,*"
+								<Grid Padding="6,6,6,0"
+									  RowDefinitions="Auto,*,Auto,*"
 									  RowSpacing="8">
-									<CommandBar Grid.Row="0" DefaultLabelPosition="Right"><AppBarButton x:Name="RestoreHistoryButton" Icon="Edit" Label="Restore configuration" IsEnabled="False" Click="RestoreHistoryButton_Click"/></CommandBar>
+									<CommandBar Grid.Row="0" DefaultLabelPosition="Right"><AppBarButton Label="Usage Statistics" Icon="View" Click="UsageStatistics_Click"/><AppBarButton x:Name="RestoreHistoryButton" Icon="Edit" Label="Restore Configuration" IsEnabled="False" Click="RestoreHistoryButton_Click"/></CommandBar>
 									<ListView
 										x:Name="HistoryList"
 										Grid.Row="1"
@@ -497,7 +498,7 @@
 										<TextBlock
 											VerticalAlignment="Center"
 											FontWeight="SemiBold"
-											Text="Debug log tail"/>
+											Text="Debug Log Tail"/>
 										<Button
 											x:Name="RefreshLogButton"
 											Grid.Column="1"
@@ -513,7 +514,7 @@
 									<TextBox
 										x:Name="DebugLogTailTextBox"
 										Grid.Row="3"
-										AutomationProperties.Name="Debug log tail"
+										AutomationProperties.Name="Debug Log Tail"
 										PlaceholderText="Debug log entries will appear here."
 										Style="{StaticResource ConsoleTextBoxStyle}"/>
 								</Grid>

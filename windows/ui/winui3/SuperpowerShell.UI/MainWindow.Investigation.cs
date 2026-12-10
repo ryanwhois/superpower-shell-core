@@ -19,18 +19,18 @@ public sealed partial class MainWindow
         var drift = new CheckBox { Content = "Also collect scheduled tasks and Windows Update service posture" };
         var dialog = new ContentDialog
         {
-            XamlRoot = RootGrid.XamlRoot, Title = "Investigate this PC",
+            XamlRoot = RootGrid.XamlRoot, Title = "Investigate This PC",
             Content = new StackPanel { Spacing = 8, Children = { new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Collect local host facts, installed software, up to 300 services, and a 10-second performance sample (10 processes per sample).\n\nSave results to\n" + directory }, drift } },
             PrimaryButtonText = "Run", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        if (!TrySelectCommand("run-windows-quick-triage")) { ShowOperation("Investigation unavailable", "Refresh the public core catalog and try again.", InfoBarSeverity.Warning); return; }
+        if (!TrySelectCommand("run-windows-quick-triage")) { ShowOperation("Investigation Unavailable", "Refresh the public core catalog and try again.", InfoBarSeverity.Warning); return; }
         CommandList_SelectionChanged(CommandList, null!);
         if (!_parameterInputs.TryGetValue("Profile", out var selector) || selector is not ComboBox choice
             || !_parameterInputs.TryGetValue("OutputDirectory", out var input) || input is not TextBox pathBox)
-        { ShowOperation("Investigation unavailable", "This backend needs the InvestigateThisPC profile.", InfoBarSeverity.Warning); return; }
+        { ShowOperation("Investigation Unavailable", "This backend needs the InvestigateThisPC profile.", InfoBarSeverity.Warning); return; }
         choice.SelectedItem = choice.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, "InvestigateThisPC"));
-        if (choice.SelectedItem == null) { ShowOperation("Investigation unavailable", "The backend does not offer this profile.", InfoBarSeverity.Warning); return; }
+        if (choice.SelectedItem == null) { ShowOperation("Investigation Unavailable", "The backend does not offer this profile.", InfoBarSeverity.Warning); return; }
         if (drift.IsChecked == true && _parameterInputs.TryGetValue("IncludeDriftInventories", out var extra) && extra is ComboBox extraChoice)
             extraChoice.SelectedItem = extraChoice.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, "true"));
         pathBox.Text = directory;
@@ -43,13 +43,13 @@ public sealed partial class MainWindow
         if (_isBusy) return;
         if (!TrySelectCommand("compare-investigations"))
         {
-            ShowOperation("Comparison unavailable", "Refresh the public core catalog to find compare-investigations.", InfoBarSeverity.Warning);
+            ShowOperation("Comparison Unavailable", "Refresh the public core catalog to find compare-investigations.", InfoBarSeverity.Warning);
             return;
         }
         CommandList_SelectionChanged(CommandList, null!);
         if (_parameterInputs.TryGetValue("OutputJson", out var output) && output is TextBox destination)
             destination.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuperpowerShell", "comparisons", Guid.NewGuid() + ".json");
-        ShowOperation("Compare investigations", "Choose baseline and current investigation manifests, then choose Run.");
+        ShowOperation("Compare Investigations", "Choose baseline and current investigation manifests, then choose Run.");
     }
 
     private static string FormatComparison(string path)
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
             var file = await picker.PickSingleFileAsync();
             if (file != null) await InspectInvestigationAsync(file.Path);
         }
-        catch (Exception ex) { ShowOperation("Cannot open investigation", ex.Message, InfoBarSeverity.Error); }
+        catch (Exception ex) { ShowOperation("Cannot Open Investigation", ex.Message, InfoBarSeverity.Error); }
     }
 
     private async Task InspectInvestigationAsync(string path)
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
             catch (Exception ex) { preview.Text = ex.Message; }
         };
         var panel = new StackPanel { Spacing = 8, Children = { summary, choices, chart, preview } };
-        var dialog = new ContentDialog { XamlRoot = RootGrid.XamlRoot, Title = "Investigation results", Content = new ScrollViewer { Content = panel }, CloseButtonText = "Close", PrimaryButtonText = "Export summary" };
+        var dialog = new ContentDialog { XamlRoot = RootGrid.XamlRoot, Title = "Investigation Results", Content = new ScrollViewer { Content = panel }, CloseButtonText = "Close", PrimaryButtonText = "Export Summary" };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         var save = new FileSavePicker { SuggestedFileName = "investigation-summary" };
         save.FileTypeChoices.Add("Text", new List<string> { ".txt" });

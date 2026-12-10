@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
 	private bool _isBusy;
 	private bool _isCategorySelectionSync;
 	private bool _hasLoaded;
+	private bool _selectingCatalogDefault;
+	private readonly WorkbenchUsage _usage = new(Environment.GetEnvironmentVariable("SPS_UI_USAGE_DIRECTORY") ?? Path.Combine(UiMonitoringConfiguration.LogDirectoryPath, "usage"));
 	private bool _inputsAreValid = true;
 	private bool _buildingParameterForm;
 	private ComboBox? _setSelector;
@@ -90,14 +92,9 @@ public sealed partial class MainWindow : Window
 		UpdateProfileState("Loaded");
 		UpdateClockText();
 		InvocationText.Text = _bridge.InvocationSummary;
-		var monitoringSummary = _monitoring.IsRemoteEnabled ? "local file + Sentry" : "local file";
-		ShowOperation(
-			"Bridge",
-			$"Bridge context: {_bridge.DebugSummary}. Monitoring: {monitoringSummary}.",
-			InfoBarSeverity.Informational);
 		HistoryList.ItemsSource = _history;
 		_monitoring.AddBreadcrumb("ui.lifecycle", "Main window activated.");
-		await RefreshLogTailAsync();
+		await RefreshLogTailAsync(announce: false);
 		await RefreshCatalogAsync();
 	}
 
@@ -108,7 +105,7 @@ public sealed partial class MainWindow : Window
 
 	private void ApplyResponsiveLayout(bool useNarrowLayout)
 	{
-		UserProfilePanel.Visibility = useNarrowLayout ? Visibility.Collapsed : Visibility.Visible;
+		UserProfilePanel.Visibility = RootGrid.ActualWidth < 1180 ? Visibility.Collapsed : Visibility.Visible;
 		QuickAccessExpander.Visibility = useNarrowLayout ? Visibility.Collapsed : Visibility.Visible;
 		if (useNarrowLayout)
 		{
@@ -119,7 +116,7 @@ public sealed partial class MainWindow : Window
 			BrowserColumn.Width = new GridLength(1, GridUnitType.Star);
 			PaneSeparatorColumn.Width = new GridLength(0);
 			WorkspaceColumn.Width = new GridLength(0);
-			BrowserRow.Height = new GridLength(240);
+			BrowserRow.Height = new GridLength(Math.Clamp(RootGrid.ActualHeight * 0.30, 180, 230));
 			PaneSeparatorRow.Height = new GridLength(12);
 			WorkspaceRow.Height = new GridLength(1, GridUnitType.Star);
 			Grid.SetRow(BrowserPane, 0);
@@ -129,12 +126,12 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 
-		RootGrid.Padding = new Thickness(24, 16, 24, 20);
+		RootGrid.Padding = new Thickness(12, 8, 12, 10);
 		HeaderSubtitle.Visibility = Visibility.Visible;
-		HeaderText.FontSize = 28;
+		HeaderText.FontSize = 24;
 		HeaderCommandBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Right;
 		BrowserColumn.Width = new GridLength(320);
-		PaneSeparatorColumn.Width = new GridLength(20);
+		PaneSeparatorColumn.Width = new GridLength(10);
 		WorkspaceColumn.Width = new GridLength(1, GridUnitType.Star);
 		BrowserRow.Height = new GridLength(1, GridUnitType.Star);
 		PaneSeparatorRow.Height = new GridLength(0);
@@ -171,7 +168,7 @@ public sealed partial class MainWindow : Window
 			var commands = await _bridge.GetCommandsAsync();
 			_allCommands = commands
 				.OrderBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
-				.ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.DisplayTitle, StringComparer.OrdinalIgnoreCase)
 				.ToArray();
 
 			_monitoring.AddBreadcrumb(
@@ -188,14 +185,16 @@ public sealed partial class MainWindow : Window
 			ApplyFilter();
 			if (CommandList.Items.Count > 0)
 			{
-				CommandList.SelectedIndex = 0;
+				_selectingCatalogDefault = true;
+				try { CommandList.SelectedIndex = 0; }
+				finally { _selectingCatalogDefault = false; }
 			}
 		}
 		catch (OperationCanceledException)
 		{
 			_monitoring.AddBreadcrumb("sps.catalog", "Command catalog refresh cancelled.", MonitoringLevel.Warning);
 			StatusText.Text = "Operation cancelled";
-			ShowOperation("Connection cancelled", "Command catalog refresh was cancelled.", InfoBarSeverity.Warning);
+			ShowOperation("Connection Cancelled", "Command catalog refresh was cancelled.", InfoBarSeverity.Warning);
 		}
 		catch (Exception ex)
 		{
@@ -204,7 +203,7 @@ public sealed partial class MainWindow : Window
 			_displayedRun = null;
 			OutputTextBox.Text = ex.Message;
 			ErrorTextBox.Text = ex.ToString();
-			ShowOperation("Connection failure", ex.Message, InfoBarSeverity.Error);
+			ShowOperation("Connection Failure", ex.Message, InfoBarSeverity.Error);
 		}
 		finally
 		{
@@ -222,12 +221,12 @@ public sealed partial class MainWindow : Window
 		_categoryCounts.Clear();
 		foreach (var command in commands)
 		{
-			var category = string.IsNullOrWhiteSpace(command.Category) ? "Uncategorized" : command.Category;
+			var category = string.IsNullOrWhiteSpace(command.Category) ? "Uncategorized" : command.CategoryTitle;
 			_categoryCounts[category] = _categoryCounts.TryGetValue(category, out var count) ? count + 1 : 1;
 		}
 
 		var categories = commands
-			.Select(c => string.IsNullOrWhiteSpace(c.Category) ? "Uncategorized" : c.Category)
+			.Select(c => string.IsNullOrWhiteSpace(c.Category) ? "Uncategorized" : c.CategoryTitle)
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
 			.ToList();
@@ -286,10 +285,11 @@ public sealed partial class MainWindow : Window
 			var matchesCategory = category == null ||
 								 string.IsNullOrWhiteSpace(category) ||
 								 category == "All Categories" ||
-								 string.Equals(c.Category, category, StringComparison.OrdinalIgnoreCase) ||
+								 string.Equals(c.CategoryTitle, category, StringComparison.OrdinalIgnoreCase) ||
 								 (string.Equals(category, "Uncategorized", StringComparison.OrdinalIgnoreCase) &&
 								  string.IsNullOrWhiteSpace(c.Category));
 			var matchesQuery = string.IsNullOrWhiteSpace(query) ||
+							   c.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
 							   c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
 							   c.Category.Contains(query, StringComparison.OrdinalIgnoreCase) ||
 							   c.Synopsis.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -299,8 +299,8 @@ public sealed partial class MainWindow : Window
 
 		var ordered = _sortMode == CommandSortMode.Category
 			? filtered.OrderBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
-				.ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-			: filtered.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.DisplayTitle, StringComparer.OrdinalIgnoreCase)
+			: filtered.OrderBy(c => c.DisplayTitle, StringComparer.OrdinalIgnoreCase)
 				.ThenBy(c => c.Category, StringComparer.OrdinalIgnoreCase);
 		var sorted = ordered.ToList();
 
@@ -329,20 +329,20 @@ public sealed partial class MainWindow : Window
 		NoRecentCommandsText.Visibility = _recentCommands.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 		RecentCommandHeaderText.Text = _recentCommands.Count == 0
 			? "No recent"
-			: $"{_recentCommands.Count} recent";
+			: $"Recent Commands ({_recentCommands.Count})";
 
 		foreach (var commandName in _recentCommands)
 		{
 			var button = new Button
 			{
-				Content = commandName,
+				Content = SpsCommand.TitleFor(commandName),
 				Tag = commandName,
 				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
 				MinHeight = 28,
 				HorizontalAlignment = HorizontalAlignment.Left,
 				IsEnabled = _allCommands.Any(c => string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase))
 			};
-			AutomationProperties.SetName(button, $"Select command {commandName}");
+			AutomationProperties.SetName(button, $"Select command {SpsCommand.TitleFor(commandName)}");
 			AutomationProperties.SetHelpText(button, "Quick open this command from recent runs.");
 			button.Click += RecentCommandPill_Click;
 			_recentCommandPills[commandName] = button;
@@ -356,8 +356,8 @@ public sealed partial class MainWindow : Window
 		_pinnedCommandPills.Clear();
 		NoPinnedCommandsText.Visibility = _pinnedCommands.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 		PinnedCommandHeaderText.Text = _pinnedCommands.Count == 0
-			? "0 pinned"
-			: $"{_pinnedCommands.Count} pinned";
+			? "Pinned Commands (0)"
+			: $"Pinned Commands ({_pinnedCommands.Count})";
 		ClearPinnedButton.Visibility = _pinnedCommands.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
 		foreach (var commandName in _pinnedCommands)
@@ -365,7 +365,7 @@ public sealed partial class MainWindow : Window
 			var isAvailable = _allCommands.Any(c => string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase));
 			var button = new Button
 			{
-				Content = commandName,
+				Content = SpsCommand.TitleFor(commandName),
 				Tag = commandName,
 				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
 				MinHeight = 28,
@@ -381,7 +381,7 @@ public sealed partial class MainWindow : Window
 
 				button.Opacity = 0.6;
 			};
-			AutomationProperties.SetName(button, $"Open pinned command {commandName}");
+			AutomationProperties.SetName(button, $"Open pinned command {SpsCommand.TitleFor(commandName)}");
 			AutomationProperties.SetHelpText(button, "Quick open this pinned command.");
 			button.Click += PinnedCommandPill_Click;
 			_pinnedCommandPills[commandName] = button;
@@ -450,7 +450,7 @@ public sealed partial class MainWindow : Window
 
 		if (!TrySelectCommand(commandName))
 		{
-			ShowOperation("Command unavailable", $"Pinned command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
+			ShowOperation("Command Unavailable", $"Pinned command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
 		}
 	}
 
@@ -501,7 +501,7 @@ public sealed partial class MainWindow : Window
 
 		if (!TrySelectCommand(commandName))
 		{
-			ShowOperation("Command unavailable", $"Recent command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
+			ShowOperation("Command Unavailable", $"Recent command \"{commandName}\" is no longer available.", InfoBarSeverity.Warning);
 		}
 	}
 
@@ -632,8 +632,8 @@ public sealed partial class MainWindow : Window
 				}
 			}
 		}
-		catch (IOException) { ShowOperation("Pinned commands", "Saved pins could not be loaded. You can still browse and run commands.", InfoBarSeverity.Warning); }
-		catch (UnauthorizedAccessException) { ShowOperation("Pinned commands", "Saved pins are unavailable for this user.", InfoBarSeverity.Warning); }
+		catch (IOException) { ShowOperation("Pinned Commands", "Saved pins could not be loaded. You can still browse and run commands.", InfoBarSeverity.Warning); }
+		catch (UnauthorizedAccessException) { ShowOperation("Pinned Commands", "Saved pins are unavailable for this user.", InfoBarSeverity.Warning); }
 
 		while (_pinnedCommands.Count > MaxPinnedCommands)
 		{
@@ -654,7 +654,7 @@ public sealed partial class MainWindow : Window
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 		{
-			ShowOperation("Pinned commands", "Pins are available for this session, but could not be saved.", InfoBarSeverity.Warning);
+			ShowOperation("Pinned Commands", "Pins are available for this session, but could not be saved.", InfoBarSeverity.Warning);
 		}
 	}
 
@@ -786,7 +786,7 @@ public sealed partial class MainWindow : Window
 		if (selected is null)
 		{
 			_selectedCommand = null;
-			CommandNameText.Text = "Select a command...";
+			CommandNameText.Text = "Select a Command…";
 			CommandSynopsisText.Text = string.Empty;
 			CommandPathText.Text = string.Empty;
 			ParametersPanel.Children.Clear();
@@ -799,8 +799,10 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 
+		if (e != null && !_selectingCatalogDefault && !ReferenceEquals(selected, _selectedCommand))
+			_usage.Record("selected", selected.RelativePath);
 		_selectedCommand = selected;
-		CommandNameText.Text = $"{selected.Category}/{selected.Name}";
+		CommandNameText.Text = selected.DisplayTitle;
 		CommandSynopsisText.Text = selected.Synopsis;
 		CommandPathText.Text = selected.RelativePath;
 
@@ -829,7 +831,7 @@ public sealed partial class MainWindow : Window
 			var setNames = selected.ParameterDetails.SelectMany(p => p.ParameterSets).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n).ToArray();
 			if (setNames.Length > 0)
 			{
-				_setSelector = new ComboBox { Header = "Parameter set", HorizontalAlignment = HorizontalAlignment.Stretch };
+				_setSelector = new ComboBox { Header = "Parameter Set", HorizontalAlignment = HorizontalAlignment.Stretch };
 				_setSelector.Items.Add(new ComboBoxItem { Content = "Automatic" });
 				foreach (var set in setNames) _setSelector.Items.Add(new ComboBoxItem { Content = set, Tag = set });
 				_setSelector.SelectedIndex = 0;
@@ -852,7 +854,6 @@ public sealed partial class MainWindow : Window
 		ValidateInputs();
 		WorkbenchTabs.SelectedItem = ConfigureTab;
 		UpdateFavoriteCommandButtonState();
-		ShowOperation("Ready", $"Loaded command {selected.Name} from {selected.Category}.", InfoBarSeverity.Informational);
 	}
 
 	/// <summary>Builds native controls from static metadata without filling in or evaluating defaults.</summary>
@@ -867,7 +868,7 @@ public sealed partial class MainWindow : Window
 			|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase) || (parameter.ValidateSet.Count > 0 && !parameter.IsArray))
 		{
 			var choices = new ComboBox { Header = label, HorizontalAlignment = HorizontalAlignment.Stretch };
-			choices.Items.Add(new ComboBoxItem { Content = "Use command default", Tag = null });
+			choices.Items.Add(new ComboBoxItem { Content = "Use Command Default", Tag = null });
 			var values = parameter.IsSwitch || parameter.TypeName.Equals("bool", StringComparison.OrdinalIgnoreCase)
 				|| parameter.TypeName.Equals("System.Boolean", StringComparison.OrdinalIgnoreCase)
 				? new[] { "true", "false" } : parameter.ValidateSet.ToArray();
@@ -891,10 +892,9 @@ public sealed partial class MainWindow : Window
 		AutomationProperties.SetName(input, $"{parameter.Name} parameter value");
 		AutomationProperties.SetHelpText(input, parameter.Description);
 		_parameterInputs[parameter.Name] = input;
-		section.Children.Add(input);
 		if (input is TextBox pathInput && !parameter.IsArray && parameter.PathKind.Length > 0)
 		{
-			var choosePath = new Button { Content = $"Choose {parameter.PathKind.ToLowerInvariant()}…" };
+			var choosePath = new Button { Content = $"Choose {SpsCommand.FormatWords(parameter.PathKind)}…" };
 			AutomationProperties.SetName(choosePath, $"Choose path for {parameter.Name}");
 			choosePath.Click += async (_, _) =>
 			{
@@ -915,9 +915,20 @@ public sealed partial class MainWindow : Window
 						if (await picker.PickSingleFileAsync() is { } file) pathInput.Text = file.Path;
 					}
 				}
-				catch (Exception ex) { ShowOperation("Path unavailable", ex.Message, InfoBarSeverity.Warning); }
+				catch (Exception ex) { ShowOperation("Path Unavailable", ex.Message, InfoBarSeverity.Warning); }
 			};
-			section.Children.Add(choosePath);
+			var pathRow = new Grid { ColumnSpacing = 6 };
+			pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+			pathRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+			choosePath.VerticalAlignment = VerticalAlignment.Bottom;
+			Grid.SetColumn(choosePath, 1);
+			pathRow.Children.Add(pathInput);
+			pathRow.Children.Add(choosePath);
+			section.Children.Add(pathRow);
+		}
+		else
+		{
+			section.Children.Add(input);
 		}
 		if (!string.IsNullOrWhiteSpace(parameter.Description))
 		{
@@ -958,7 +969,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (_selectedCommand is null)
 		{
-			ShowOperation("Pin command", "Select a command before pinning.", InfoBarSeverity.Warning);
+			ShowOperation("Pin Command", "Select a command before pinning.", InfoBarSeverity.Warning);
 			return;
 		}
 
@@ -969,7 +980,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (_selectedCommand is null || string.IsNullOrWhiteSpace(_selectedCommand.RelativePath))
 		{
-			ShowOperation("Open path", "No selected command path available.", InfoBarSeverity.Warning);
+			ShowOperation("Open Path", "No selected command path available.", InfoBarSeverity.Warning);
 			return;
 		}
 
@@ -980,7 +991,7 @@ public sealed partial class MainWindow : Window
 		}
 		catch (Exception ex)
 		{
-			ShowOperation("Open path", $"Unable to open path: {ex.Message}", InfoBarSeverity.Warning);
+			ShowOperation("Open Path", $"Unable to open path: {ex.Message}", InfoBarSeverity.Warning);
 			return;
 		}
 
@@ -992,7 +1003,7 @@ public sealed partial class MainWindow : Window
 				UseShellExecute = true
 			});
 
-			ShowOperation("Open path", $"Opened command path: {normalizedPath}", InfoBarSeverity.Informational);
+			ShowOperation("Open Path", $"Opened command path: {normalizedPath}", InfoBarSeverity.Informational);
 			return;
 		}
 
@@ -1008,12 +1019,12 @@ public sealed partial class MainWindow : Window
 					Arguments = explorerArg,
 					UseShellExecute = true
 				});
-				ShowOperation("Open path", $"Opened command file: {normalizedPath}", InfoBarSeverity.Informational);
+				ShowOperation("Open Path", $"Opened command file: {normalizedPath}", InfoBarSeverity.Informational);
 				return;
 			}
 		}
 
-		ShowOperation("Open path", $"Command path is unavailable: {normalizedPath}", InfoBarSeverity.Warning);
+		ShowOperation("Open Path", $"Command path is unavailable: {normalizedPath}", InfoBarSeverity.Warning);
 	}
 
 	private void CommandList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
@@ -1034,7 +1045,7 @@ public sealed partial class MainWindow : Window
 
 		if (!ValidateInputs())
 		{
-			ShowOperation("Check arguments", RawArgsValidationText.Text, InfoBarSeverity.Error);
+			ShowOperation("Check Arguments", RawArgsValidationText.Text, InfoBarSeverity.Error);
 			RawArgsTextBox.Focus(FocusState.Programmatic);
 			return;
 		}
@@ -1048,11 +1059,14 @@ public sealed partial class MainWindow : Window
 		var useWhatIf = WhatIfCheckBox.IsChecked == true;
 		var startedAt = DateTimeOffset.UtcNow;
 		var timer = System.Diagnostics.Stopwatch.StartNew();
+		var runId = Guid.NewGuid().ToString("N");
+		var outcome = "failed";
+		_usage.Record("started", command.RelativePath, runId);
 		_runCancellationTokenSource?.Dispose();
 		_runCancellationTokenSource = new CancellationTokenSource();
 		var cancellationToken = _runCancellationTokenSource.Token;
 		_displayedRun = null;
-		SetBusyState(true, $"Running {command.Name}...");
+		SetBusyState(true, $"Running {command.DisplayTitle}...");
 		InvocationText.Text = preview;
 		OutputTextBox.Text = "Running...";
 		ErrorTextBox.Text = string.Empty;
@@ -1066,8 +1080,22 @@ public sealed partial class MainWindow : Window
 			outputTimer.Tick += (_, _) => { OutputTextBox.Text = live.Output; ErrorTextBox.Text = live.Error; };
 			outputTimer.Start();
 			SpsRunResult runResult;
-			try { runResult = await _bridge.RunToolAsync(command, parameterValues, rawArgs, cancellationToken, live); }
-			finally { outputTimer.Stop(); }
+			try
+			{
+				runResult = await _bridge.RunToolAsync(command, parameterValues, rawArgs, cancellationToken, live);
+				outcome = runResult.Cancelled ? "cancelled" : runResult.Success ? "success" : "failed";
+			}
+			catch (OperationCanceledException)
+			{
+				outcome = "cancelled";
+				throw;
+			}
+			finally
+			{
+				timer.Stop();
+				outputTimer.Stop();
+				_usage.Record("finished", command.RelativePath, runId, outcome, timer.ElapsedMilliseconds);
+			}
 			_monitoring.AddBreadcrumb(
 				"sps.command",
 				"SPS command completed.",
@@ -1121,7 +1149,7 @@ public sealed partial class MainWindow : Window
 			}
 
 			var suffix = runResult.Cancelled ? "Cancelled. Partial output retained." : runResult.ExitCode == 0 ? "Completed successfully." : "Completed with errors.";
-			ShowOperation("Run finished", suffix, runResult.ExitCode == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+			ShowOperation("Run Finished", suffix, runResult.ExitCode == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
 		}
 		catch (OperationCanceledException)
 		{
@@ -1144,7 +1172,7 @@ public sealed partial class MainWindow : Window
 			ErrorTextBox.Text = ex.ToString();
 			ExitCodeText.Text = "Exit code: failed to launch";
 			_displayedRun = null;
-			ShowOperation("Run failed", ex.Message, InfoBarSeverity.Error);
+			ShowOperation("Run Failed", ex.Message, InfoBarSeverity.Error);
 		}
 		finally
 		{
@@ -1279,12 +1307,12 @@ public sealed partial class MainWindow : Window
 				UseShellExecute = true
 			});
 
-			ShowOperation("Log folder", $"Opened debug folder: {logDirectory}", InfoBarSeverity.Informational);
+			ShowOperation("Log Folder", $"Opened debug folder: {logDirectory}", InfoBarSeverity.Informational);
 		}
 		catch (Exception ex)
 		{
 			_monitoring.CaptureException(ex, "log-folder.open", MonitoringLevel.Warning);
-			ShowOperation("Log folder", ex.Message, InfoBarSeverity.Error);
+			ShowOperation("Log Folder", ex.Message, InfoBarSeverity.Error);
 		}
 	}
 
@@ -1402,7 +1430,7 @@ public sealed partial class MainWindow : Window
 		_buildingParameterForm = false;
 		ValidateInputs();
 		WorkbenchTabs.SelectedItem = ConfigureTab;
-		ShowOperation("Configuration restored", "Review the current command preview before running again.");
+		ShowOperation("Configuration Restored", "Review the current command preview before running again.");
 	}
 
 	/// <summary>Exports the displayed completed result only after an operator chooses a destination.</summary>
@@ -1419,12 +1447,24 @@ public sealed partial class MainWindow : Window
 			if (file is null) return;
 			var json = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
 			await FileIO.WriteTextAsync(file, json);
-			ShowOperation("Results saved", $"Saved {result.Command} results to {file.Name}.", InfoBarSeverity.Success);
+			ShowOperation("Results Saved", $"Saved {result.Command} results to {file.Name}.", InfoBarSeverity.Success);
 		}
-		catch (Exception ex) { ShowOperation("Export failed", ex.Message, InfoBarSeverity.Error); }
+		catch (Exception ex) { ShowOperation("Export Failed", ex.Message, InfoBarSeverity.Error); }
 	}
 
-	private async Task RefreshLogTailAsync()
+	private async void UsageStatistics_Click(object sender, RoutedEventArgs args)
+	{
+		string summary;
+		try { summary = await Task.Run(_usage.Summary); }
+		catch (Exception ex) { summary = $"Unable to read usage statistics: {ex.Message}"; }
+		var content = new TextBox { Text = summary, IsReadOnly = true, AcceptsReturn = true, MaxHeight = 400,
+			TextWrapping = TextWrapping.Wrap, Header = "Usage Across Workbench Sessions" };
+		ScrollViewer.SetVerticalScrollBarVisibility(content, ScrollBarVisibility.Auto);
+		await new ContentDialog { XamlRoot = RootGrid.XamlRoot, Title = "Usage Statistics",
+			Content = content, CloseButtonText = "Close" }.ShowAsync();
+	}
+
+	private async Task RefreshLogTailAsync(bool announce = true)
 	{
 		try
 		{
@@ -1432,13 +1472,13 @@ public sealed partial class MainWindow : Window
 			DebugLogTailTextBox.Text = lines.Count == 0
 				? "(no debug log entries yet)"
 				: string.Join(Environment.NewLine, lines);
-			ShowOperation("Debug log", "Loaded debug log tail.", InfoBarSeverity.Informational);
+			if (announce) ShowOperation("Debug Log", "Loaded debug log tail.", InfoBarSeverity.Informational);
 		}
 		catch (Exception ex)
 		{
 			DebugLogTailTextBox.Text = "(failed to load debug log)";
 			_monitoring.CaptureException(ex, "log-tail.refresh", MonitoringLevel.Warning);
-			ShowOperation("Debug log", ex.Message, InfoBarSeverity.Warning);
+			ShowOperation("Debug Log", ex.Message, InfoBarSeverity.Warning);
 		}
 	}
 
@@ -1475,5 +1515,5 @@ public sealed class SpsRunHistoryItem
 
 	public string TimestampDisplay => Timestamp.ToString("HH:mm:ss");
 
-	public string Display => $"[{(Cancelled ? "Cancelled" : ExitCode.ToString())}] {Command} · {DurationSeconds:F1}s";
+	public string Display => $"[{(Cancelled ? "Cancelled" : ExitCode.ToString())}] {SpsCommand.TitleFor(Command)} · {DurationSeconds:F1}s";
 }

@@ -33,12 +33,12 @@ function New-SpsMark([int]$Width, [int]$Height) {
 
         # A folded S and a block cursor on a 32-unit grid.
         $outline = @(9,6, 25,6, 21,10, 11,10, 9,12, 19,15, 21,18,
-                     14,25, 4,25, 8,21, 12,21, 15,18, 5,15, 3,12)
+                     16,25, 2,25, 6,21, 14,21, 15,18, 5,15, 3,12)
         $points = for ($i = 0; $i -lt $outline.Count; $i += 2) {
             [Drawing.PointF]::new($outline[$i], $outline[$i + 1])
         }
         $graphics.FillPolygon([Drawing.Brushes]::White, [Drawing.PointF[]]$points)
-        $graphics.FillRectangle($blue, 19, 21, 10, 5)
+        $graphics.FillRectangle($blue, 14, 22, 14, 4)
         $stream = [IO.MemoryStream]::new()
         try {
             $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
