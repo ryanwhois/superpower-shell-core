@@ -3,65 +3,36 @@
 [![Test PowerShell Scripts](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/test-powershell-scripts.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/test-powershell-scripts.yml)
 [![Run Test Suite](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/run-test-suite.yml/badge.svg)](https://github.com/ryanwhois/superpower-shell-core/actions/workflows/run-test-suite.yml)
 
-Single-entry backup orchestrator that handles file backups, retention, and optional system state captures.
+## File backups
 
-## Tools
-
-| Tool                          | Purpose                                                                         | Key Parameters                                                                                          | Inputs                            | Outputs                              |
-| ----------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------ |
-| Manage Windows Backup         | Create, verify, list, or clean backups with retention.                          | `Action`, `BackupPath`, `SourcePaths`, `BackupType`, `RetentionDays`, `IncludeSystemState`, `OutputCsv` | Source paths on disk.             | Backup folders and optional CSV log. |
-| Export Backup Inventory       | Export structured inventory of backup folders and manifest coverage.            | `BackupPath`, `OutputJson`, `OutputCsv`                                                                 | Backup root folder and manifests. | JSON/CSV inventory artifacts.        |
-| Test Backup Storage Readiness | Validate destination drive capacity and readiness threshold before backup runs. | `BackupPath`, `MinimumFreeSpaceGB`, `OutputJson`, `OutputCsv`                                           | Backup target path.               | JSON/CSV readiness verdict.          |
-| Compare Backup Manifests      | Compare two backup manifests to detect source-level drift between runs.         | `BackupPath`, `NewerBackupName`, `OlderBackupName`, `OutputJson`, `OutputCsv`                           | Two backup-manifest.json files.   | JSON/CSV drift comparison report.    |
-
-## Examples
-
-### Create File Backup
-Backup user folders with 14-day retention.
+Run these commands from a PowerShell 7 session. Supply directories for the sources and a backup root outside those directories. Each run creates an exclusive folder named `Backup_YYYYMMDD_HHMMSS_<run-id>`. Each requested source has its own numbered destination, so two sources named Documents remain distinct. The file copy uses Robocopy with junction exclusion.
 
 ```powershell
-pwsh ./windows/backup/manage-windows-backup.ps1 -Action CreateBackup -BackupPath \"E:\\Backups\" -SourcePaths \"C:\\Users\\Alice\",\"C:\\Projects\" -RetentionDays 14
+.\windows\backup\manage-windows-backup.ps1 -Action CreateBackup -BackupPath 'E:\Backups' -SourcePaths 'C:\Projects','D:\Projects'
+.\windows\backup\manage-windows-backup.ps1 -Action ListBackups -BackupPath 'E:\Backups'
 ```
 
-```
-Backup created: E:\Backups\2024-10-15
-Retention applied: keeping last 14 days
-```
+The manifest and per-source CSV record successful copies, missing sources and failures. The command writes the manifest before reporting an incomplete run as an error. Open the manifest to find the original source for each numbered directory. Use `-OutputCsv` to select an alternate CSV location.
 
-### Export Backup Inventory
-Generate inventory artifacts for the backup repository.
+To check a run, pass its directory to `-Action VerifyBackup`. Schema 2 verification checks the recorded source outcomes and verifies the file counts, byte totals and SHA-256 digest of relative paths and file contents for each destination. Creation compares that digest with the source. Earlier schema 2 manifests without digests support structural verification. Legacy manifests support checking the recorded copy outcomes and the presence of the source folders, including after moving a backup. Automated restore, system images and system state capture are unsupported. To recover individual files, identify the source in the manifest and copy files into a separate recovery directory.
 
-```powershell
-pwsh ./windows/backup/export-backup-inventory.ps1 -BackupPath "E:\Backups"
-```
+## Retention
 
-```
-Backup inventory exported to ...windows-backup-inventory.json and ...windows-backup-inventory.csv
-```
-
-### Test Backup Storage Readiness
-Check destination free space against the minimum threshold.
+Preview expired backups with a positive retention period. Apply the same selection explicitly to delete. Only complete schema 2 backups whose manifest identifies the run and its original directory are eligible. Older formats and interrupted runs remain available for manual review.
 
 ```powershell
-pwsh ./windows/backup/test-backup-storage-readiness.ps1 -BackupPath "E:\Backups" -MinimumFreeSpaceGB 50
+.\windows\backup\manage-windows-backup.ps1 -Action DeleteOldBackups -BackupPath 'E:\Backups' -RetentionDays 30
+.\windows\backup\manage-windows-backup.ps1 -Action DeleteOldBackups -BackupPath 'E:\Backups' -RetentionDays 30 -ApplyRetention -WhatIf
 ```
 
-```
-Status: Ready
-RecommendedAction: Proceed
-```
+## Inventory, readiness and comparisons
 
-### Compare Backup Manifests
-Compare the two most recent backup manifests.
+| Command | Question |
+| --- | --- |
+| `export-backup-inventory.ps1 -BackupPath E:\Backups` | Which backup directories and manifests are present? |
+| `test-backup-storage-readiness.ps1 -BackupPath E:\Backups -MinimumFreeSpaceGB 50` | Does the destination meet the free-space threshold? |
+| `compare-backup-manifests.ps1 -BackupPath E:\Backups` | Which recorded source outcomes changed between the latest two runs? |
 
-```powershell
-pwsh ./windows/backup/compare-backup-manifests.ps1 -BackupPath "E:\Backups"
-```
-
-```
-DriftCount: 1
-Backup manifest comparison exported to ...windows-backup-manifest-comparison.json and ...windows-backup-manifest-comparison.csv
-```
 
 ## Navigation
 

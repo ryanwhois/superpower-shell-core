@@ -1,6 +1,7 @@
 @{
 	SchemaVersion = 1
 	Deterministic = @(
+		@{ Name = 'Backup correctness'; Path = 'test-backup-correctness.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'Integration repair fixtures'; Path = 'test-integration-repairs.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'GUID and random data generators'; Path = 'test-generators.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'Suite manifest'; Path = 'test-suite-manifest.ps1'; TimeoutSeconds = 30 },

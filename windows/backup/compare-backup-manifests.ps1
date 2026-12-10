@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Compare two backup manifests to identify source-level drift.
 .DESCRIPTION
@@ -46,7 +46,7 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 
 $backupFolders = Get-ChildItem -LiteralPath $BackupPath -Directory |
-	Where-Object { $_.Name -match '^Backup_\d{8}_\d{6}$' } |
+	Where-Object { $_.Name -match '^Backup_\d{8}_\d{6}(?:_[a-f0-9]{32})?$' } |
 	Sort-Object Name -Descending
 
 if ($backupFolders.Count -lt 2) {

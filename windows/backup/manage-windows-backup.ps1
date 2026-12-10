@@ -1,377 +1,309 @@
-﻿<#
+#Requires -Version 7.0
+<#
 .SYNOPSIS
-    Windows Backup and System Image management utility.
+    Create, inspect, verify and retain Windows file backups.
 .DESCRIPTION
-    Create, manage, and restore Windows backups using Windows Server Backup and System Image tools.
-    Supports full system backups, file backups, and backup verification.
+    Copies each source directory into its own destination and records copy outcomes
+    and file counts. Verification checks the manifest, destination counts and bytes.
 .PARAMETER Action
-    Action to perform: CreateBackup, RestoreBackup, ListBackups, GetStatus, VerifyBackup, DeleteOldBackups
+    Select file backup creation, verification, listing, retention, or status.
 .PARAMETER BackupPath
-    Destination path for backups
+    Backup root. For VerifyBackup specify one run directory.
 .PARAMETER SourcePaths
-    Array of paths to backup (for file backup)
+    Source directories for CreateBackup.
 .PARAMETER BackupType
-    Type: SystemImage, Files, Both (default: Files)
+    Files is the supported creation mode.
 .PARAMETER RetentionDays
-    Days to retain backups before deletion (default: 30)
+    Positive minimum age in days for retention candidates.
+.PARAMETER OutputCsv
+    Optional destination for create or list results in CSV format.
+.PARAMETER ApplyRetention
+    Delete eligible backup directories. Omit for a preview.
 .PARAMETER IncludeSystemState
-    Include system state in backup (default: false)
+    Legacy parameter. File backups do not support system state.
 .EXAMPLE
-    .\manage-windows-backup.ps1 -Action CreateBackup -BackupPath "E:\Backups" -SourcePaths "C:\Users","C:\Important"
-    Creates file backup of specified paths
+    .\manage-windows-backup.ps1 -Action CreateBackup -BackupPath 'E:\Backups' -SourcePaths 'C:\Projects','D:\Projects'
 .EXAMPLE
-    .\manage-windows-backup.ps1 -Action ListBackups -BackupPath "E:\Backups"
-    Lists all backups in the specified location
-.EXAMPLE
-    .\manage-windows-backup.ps1 -Action DeleteOldBackups -BackupPath "E:\Backups" -RetentionDays 30
-    Deletes backups older than 30 days
+    .\manage-windows-backup.ps1 -Action DeleteOldBackups -BackupPath 'E:\Backups' -RetentionDays 30
 #>
+[CmdletBinding(SupportsShouldProcess)]
 param(
-	[Parameter(Mandatory)]
-	[ValidateSet('CreateBackup', 'RestoreBackup', 'ListBackups', 'GetStatus', 'VerifyBackup', 'DeleteOldBackups', 'ScheduleBackup')]
-	[string]$Action,
-
-	[string]$BackupPath,
-	[string[]]$SourcePaths,
-	[ValidateSet('SystemImage', 'Files', 'Both')]
-	[string]$BackupType = 'Files',
-	[int]$RetentionDays = 30,
-	[bool]$IncludeSystemState = $false,
-	[string]$OutputCsv = $null
+    [Parameter(Mandatory)]
+    [ValidateSet('CreateBackup', 'RestoreBackup', 'ListBackups', 'GetStatus', 'VerifyBackup', 'DeleteOldBackups', 'ScheduleBackup')]
+    [string]$Action,
+    [string]$BackupPath,
+    [string[]]$SourcePaths,
+    [ValidateSet('SystemImage', 'Files', 'Both')]
+    [string]$BackupType = 'Files',
+    [ValidateRange(1, 365000)]
+    [int]$RetentionDays = 30,
+    [switch]$ApplyRetention,
+    [bool]$IncludeSystemState = $false,
+    [string]$OutputCsv = $null
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
 $toolRuntimePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../script-style/tool-runtime.ps1'))
 if (-not (Test-Path -LiteralPath $toolRuntimePath -PathType Leaf)) {
-	throw "Shared tool runtime not found: $toolRuntimePath"
+    throw "Shared tool runtime not found: $toolRuntimePath"
 }
 . (Resolve-Path -LiteralPath $toolRuntimePath)
-if (-not $PSBoundParameters.ContainsKey('OutputCsv')) { $OutputCsv = Resolve-SpsToolOutputPath -RelativePath 'manage-windows-backup/backup-results.csv' }
-Initialize-SpsTool -ScriptPath $PSCommandPath -OutputPath @($OutputCsv)
+Initialize-SpsTool -ScriptPath $PSCommandPath
+$backupNamePattern = '^Backup_\d{8}_\d{6}(?:_[a-f0-9]{32})?$'
 
-#Requires -RunAsAdministrator
-
-# Function to Create File Backup Using Robocopy
-function New-FileBackup {
-	param(
-		[string[]]$Sources,
-		[string]$Destination
-	)
-
-	Write-Host '=== Creating File Backup ===' -ForegroundColor Cyan
-	Write-Host "Destination: $Destination" -ForegroundColor Yellow
-	Write-Host "Source Paths: $($Sources.Count)" -ForegroundColor Yellow
-
-	# Create Timestamped Backup Folder
-	$timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-	$backupFolder = Join-Path $Destination "Backup_$timestamp"
-
-	if (-not (Test-Path $Destination)) {
-		New-Item -Path $Destination -ItemType Directory -Force | Out-Null
-		Write-Host "Created backup destination: $Destination" -ForegroundColor Cyan
-	}
-
-	New-Item -Path $backupFolder -ItemType Directory -Force | Out-Null
-
-	$results = @()
-	$totalSize = 0
-
-	foreach ($source in $Sources) {
-		if (-not (Test-Path $source)) {
-			Write-Warning "Source path not found: $source"
-			continue
-		}
-
-		Write-Host "`nBacking up: $source" -ForegroundColor Cyan
-
-		# Get Source Folder Name for Destination Subfolder
-		$sourceName = Split-Path $source -Leaf
-		$destFolder = Join-Path $backupFolder $sourceName
-
-		# Create Unique Log File Name with Timestamp
-		$logFile = Join-Path $backupFolder "backup_$timestamp.log"
-
-		# Use Robocopy for Efficient Copying with Progress
-		$robocopyArgs = @(
-			$source,
-			$destFolder,
-			'/MIR',           # Mirror mode (copies all, deletes extra)
-			'/R:3',           # Retry 3 times on failed copies
-			'/W:5',           # Wait 5 seconds between retries
-			'/MT:8',          # Multi-threaded (8 threads)
-			'/NP',            # No progress percentage
-			'/NDL',           # No directory list
-			'/NFL',           # No file list
-			"/LOG+:$logFile"
-		)
-
-		$startTime = Get-Date
-		$process = Start-Process -FilePath 'robocopy.exe' -ArgumentList $robocopyArgs -Wait -NoNewWindow -PassThru
-		$endTime = Get-Date
-		$duration = ($endTime - $startTime).TotalSeconds
-
-		# Robocopy Exit Codes: 0-7 Are Success, 8+ Are Errors
-		$success = $process.ExitCode -lt 8
-
-		# Calculate Backup Size
-		if (Test-Path $destFolder) {
-			$size = (Get-ChildItem -Path $destFolder -Recurse -File -ErrorAction SilentlyContinue |
-					Measure-Object -Property Length -Sum).Sum
-			$sizeMB = [math]::Round($size / 1MB, 2)
-			$totalSize += $sizeMB
-		}
-		else {
-			$sizeMB = 0
-		}
-
-		$results += [PSCustomObject]@{
-			Source      = $source
-			Destination = $destFolder
-			Success     = $success
-			SizeMB      = $sizeMB
-			DurationSec = [math]::Round($duration, 2)
-			ExitCode    = $process.ExitCode
-		}
-
-		if ($success) {
-			Write-Host "  Completed: $sizeMB MB in $([math]::Round($duration,2)) seconds" -ForegroundColor Green
-		}
-		else {
-			Write-Host "  Failed with exit code: $($process.ExitCode)" -ForegroundColor Red
-		}
-	}
-
-	# Create Backup Manifest
-	$manifest = [PSCustomObject]@{
-		BackupDate   = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-		BackupFolder = $backupFolder
-		SourceCount  = $Sources.Count
-		TotalSizeMB  = $totalSize
-		BackupType   = 'Files'
-		ComputerName = $env:COMPUTERNAME
-		Results      = $results
-	}
-
-	$manifestPath = Join-Path $backupFolder 'backup-manifest.json'
-	$manifest | ConvertTo-Json -Depth 10 | Out-File -FilePath $manifestPath -Encoding utf8
-
-	Write-Host "`n=== Backup Summary ===" -ForegroundColor Cyan
-	Write-Host "Backup Location: $backupFolder" -ForegroundColor Yellow
-	Write-Host "Total Size: $totalSize MB" -ForegroundColor Yellow
-	Write-Host "Sources Backed Up: $($results.Where({$_.Success}).Count) of $($results.Count)" -ForegroundColor Yellow
-
-	return $manifest
+function Get-BackupFullPath([string]$Path) {
+    $provider = $null
+    $drive = $null
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path, [ref]$provider, [ref]$drive)
+    if ($provider.Name -ne 'FileSystem') { throw "Expected a filesystem path: $Path" }
+    return [IO.Path]::TrimEndingDirectorySeparator($full)
 }
 
-# Function to List Backups
-function Get-BackupList {
-	param([string]$Path)
-
-	Write-Host "Listing backups in: $Path" -ForegroundColor Cyan
-
-	if (-not (Test-Path $Path)) {
-		Write-Warning "Backup path not found: $Path"
-		return
-	}
-
-	# Find all backup folders (match Backup_YYYYMMDD_HHMMSS pattern)
-	$backupFolders = Get-ChildItem -Path $Path -Directory |
-		Where-Object { $_.Name -match '^Backup_\d{8}_\d{6}$' } |
-		Sort-Object Name -Descending
-
-	if (-not $backupFolders) {
-		Write-Host 'No backups found' -ForegroundColor Yellow
-		return
-	}
-
-	Write-Host "`nFound $($backupFolders.Count) backup(s)" -ForegroundColor Yellow
-
-	$backupList = foreach ($folder in $backupFolders) {
-		# Get Backup Size
-		$size = (Get-ChildItem -Path $folder.FullName -Recurse -File -ErrorAction SilentlyContinue |
-				Measure-Object -Property Length -Sum).Sum
-		$sizeMB = [math]::Round($size / 1MB, 2)
-
-		# Try to Read Manifest
-		$manifestPath = Join-Path $folder.FullName 'backup-manifest.json'
-		$manifest = $null
-		if (Test-Path $manifestPath) {
-			$manifest = Get-Content $manifestPath | ConvertFrom-Json
-		}
-
-		[PSCustomObject]@{
-			BackupName  = $folder.Name
-			Date        = $folder.CreationTime
-			Age         = [math]::Round(((Get-Date) - $folder.CreationTime).TotalDays, 1)
-			SizeMB      = $sizeMB
-			Path        = $folder.FullName
-			HasManifest = $manifest -ne $null
-			SourceCount = if ($manifest) { $manifest.SourceCount } else { 'N/A' }
-		}
-	}
-
-	$backupList | Format-Table -AutoSize BackupName, Date, Age, SizeMB, SourceCount
-
-	return $backupList
+function Assert-PlainDirectoryPath([string]$Path) {
+    # Reject redirected ancestors, including a junction above a not-yet-created root.
+    for ($cursor = [IO.DirectoryInfo]::new($Path); $null -ne $cursor; $cursor = $cursor.Parent) {
+        if ($cursor.Exists -and ($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Backup paths cannot pass through a reparse point: $($cursor.FullName)"
+        }
+    }
 }
 
-# Function to Delete Old Backups
-function Remove-OldBackups {
-	param(
-		[string]$Path,
-		[int]$RetentionDays
-	)
-
-	Write-Host "Removing backups older than $RetentionDays days from: $Path" -ForegroundColor Cyan
-
-	if (-not (Test-Path $Path)) {
-		Write-Warning "Backup path not found: $Path"
-		return
-	}
-
-	$cutoffDate = (Get-Date).AddDays(-$RetentionDays)
-
-	# Find Old Backup Folders
-	$oldBackups = Get-ChildItem -Path $Path -Directory |
-		Where-Object { $_.Name -match '^Backup_\d{8}_\d{6}$' -and $_.CreationTime -lt $cutoffDate }
-
-	if (-not $oldBackups) {
-		Write-Host "No backups older than $RetentionDays days found" -ForegroundColor Green
-		return
-	}
-
-	Write-Host "`nFound $($oldBackups.Count) backup(s) to delete" -ForegroundColor Yellow
-
-	foreach ($backup in $oldBackups) {
-		$age = [math]::Round(((Get-Date) - $backup.CreationTime).TotalDays, 1)
-		Write-Host "  Deleting: $($backup.Name) (Age: $age days)" -ForegroundColor Yellow
-
-		try {
-			Remove-Item -Path $backup.FullName -Recurse -Force -ErrorAction Stop
-			Write-Host '    Deleted successfully' -ForegroundColor Green
-		}
-		catch {
-			Write-Warning "    Failed to delete: $_"
-		}
-	}
+function Measure-BackupContents([string]$Path) {
+    # Enumerate with Force so hidden files participate. Never follow redirected children.
+    $count = 0L
+    $bytes = 0L
+    $entries = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach ($item in Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction Stop) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected reparse point: $($item.FullName)" }
+        $relative = [IO.Path]::GetRelativePath($Path, $item.FullName).Replace('\', '/')
+        $entries.Add($relative, $item)
+    }
+    $digest = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
+    try {
+        foreach ($entry in $entries.GetEnumerator()) {
+            # Zero terminates a filename and cannot occur in a filesystem name.
+            $digest.AppendData([Text.Encoding]::UTF8.GetBytes($entry.Key))
+            $digest.AppendData([byte[]]@(0))
+            if ($entry.Value.PSIsContainer) { $digest.AppendData([byte[]]@(0)); continue }
+            $digest.AppendData([byte[]]@(1))
+            $fileHash = Get-FileHash -LiteralPath $entry.Value.FullName -Algorithm SHA256
+            $digest.AppendData([Convert]::FromHexString($fileHash.Hash))
+            $count++
+            $bytes += $entry.Value.Length
+        }
+        return @{ Count=$count; Bytes=$bytes; Sha256=[Convert]::ToHexString($digest.GetHashAndReset()) }
+    } finally { $digest.Dispose() }
 }
 
-# Function to Verify Backup Integrity
-function Test-BackupIntegrity {
-	param([string]$Path)
+function New-FileBackup([string[]]$Sources, [string]$Destination) {
+    $root = Get-BackupFullPath $Destination
+    Assert-PlainDirectoryPath $root
+    $sourceSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $sourceList = foreach ($source in $Sources) {
+        $full = Get-BackupFullPath $source
+        Assert-PlainDirectoryPath $full
+        if (-not $sourceSet.Add($full)) { throw "Repeated source: $source" }
+        $relativeRoot = [IO.Path]::GetRelativePath($full, $root)
+        if (-not [IO.Path]::IsPathRooted($relativeRoot) -and $relativeRoot -notmatch '^\.\.(?:[\\/]|$)') {
+            throw "Backup root must be outside source directory: $full"
+        }
+        $full
+    }
 
-	Write-Host "Verifying backup integrity: $Path" -ForegroundColor Cyan
-
-	if (-not (Test-Path $Path)) {
-		Write-Error "Backup path not found: $Path"
-		return $false
-	}
-
-	# Check for Manifest
-	$manifestPath = Join-Path $Path 'backup-manifest.json'
-	if (-not (Test-Path $manifestPath)) {
-		Write-Warning 'Backup manifest not found'
-		return $false
-	}
-
-	try {
-		$manifest = Get-Content $manifestPath | ConvertFrom-Json
-
-		Write-Host "`n=== Backup Verification ===" -ForegroundColor Yellow
-		Write-Host "Backup Date: $($manifest.BackupDate)" -ForegroundColor Cyan
-		Write-Host "Computer: $($manifest.ComputerName)" -ForegroundColor Cyan
-		Write-Host "Sources: $($manifest.SourceCount)" -ForegroundColor Cyan
-		Write-Host "Total Size: $($manifest.TotalSizeMB) MB" -ForegroundColor Cyan
-
-		# Verify Each Source Backup Exists
-		$allValid = $true
-		foreach ($result in $manifest.Results) {
-			if (Test-Path $result.Destination) {
-				Write-Host "  ✓ $($result.Source)" -ForegroundColor Green
-			}
-			else {
-				Write-Host "  ✗ $($result.Source) - Backup folder missing" -ForegroundColor Red
-				$allValid = $false
-			}
-		}
-
-		if ($allValid) {
-			Write-Host "`nBackup integrity: VALID" -ForegroundColor Green
-		}
-		else {
-			Write-Host "`nBackup integrity: INVALID (some backups missing)" -ForegroundColor Red
-		}
-
-		return $allValid
-	}
-	catch {
-		Write-Error "Error verifying backup: $_"
-		return $false
-	}
+    $runId = [guid]::NewGuid().ToString('N')
+    $runName = 'Backup_{0}_{1}' -f (Get-Date -Format 'yyyyMMdd_HHmmss'), $runId
+    $runPath = Join-Path $root $runName
+    [void][IO.Directory]::CreateDirectory($root)
+    [void](New-Item -ItemType Directory -Path $runPath -ErrorAction Stop)
+    $rows = [Collections.Generic.List[object]]::new()
+    $totalBytes = 0L
+    foreach ($full in $sourceList) {
+        $relative = 'source-{0:D4}' -f ($rows.Count + 1)
+        $target = Join-Path $runPath $relative
+        $row = [ordered]@{
+            Source = $full; Destination = $target; RelativeDestination = $relative
+            Status = 'Failed'; Success = $false; ExitCode = $null; Message = ''
+            TreeSha256 = $null; FileCount = $null; SizeBytes = $null; SizeMB = $null; DurationSec = 0
+        }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        try {
+            if (-not (Test-Path -LiteralPath $full -PathType Container)) {
+                $row.Status = 'MissingSource'
+                throw "Source directory missing: $full"
+            }
+            $logPath = Join-Path $runPath "$relative.log"
+            $copyArguments = @($full, $target, '/E', '/XJ', '/R:3', '/W:5', '/MT:8', '/NP', '/NDL', '/NFL', "/LOG:$logPath")
+            # Robocopy reserves 0–7 for successful outcomes.
+            $PSNativeCommandUseErrorActionPreference = $false
+            & robocopy.exe @copyArguments | Out-Host
+            $row.ExitCode = $LASTEXITCODE
+            if ($row.ExitCode -lt 0 -or $row.ExitCode -ge 8) { throw "Robocopy exited with code $($row.ExitCode)." }
+            $observed = Measure-BackupContents $target
+            $original = Measure-BackupContents $full
+            if ($original.Sha256 -ne $observed.Sha256) { throw 'Copied file names or contents differ from the source.' }
+            $row.TreeSha256 = $observed.Sha256
+            $totalBytes += $observed.Bytes
+            $row.FileCount = $observed.Count
+            $row.SizeBytes = $observed.Bytes
+            $row.SizeMB = [math]::Round($observed.Bytes / 1MB, 2)
+            $row.Success = $true
+            $row.Status = 'Copied'
+        }
+        catch { $row.Message = $_.Exception.Message }
+        $row.DurationSec = [math]::Round($timer.Elapsed.TotalSeconds, 2)
+        $rows.Add([pscustomobject]$row)
+    }
+    $failedCount = @($rows | Where-Object { -not $_.Success }).Count
+    $manifest = [pscustomobject]@{
+        SchemaVersion = '2.0'; Tool = 'manage-windows-backup'; RunId = $runId
+        BackupDate = [datetime]::UtcNow.ToString('o'); BackupFolder = $runPath
+        SourceCount = $rows.Count; TotalSizeMB = [math]::Round($totalBytes / 1MB, 2)
+        BackupType = 'Files'; ComputerName = $env:COMPUTERNAME
+        Status = if ($failedCount -eq 0) { 'Complete' } else { 'Incomplete' }
+        Results = $rows
+    }
+    $manifestPath = Join-Path $runPath 'backup-manifest.json'
+    $temporary = "$manifestPath.tmp"
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $temporary -Encoding utf8
+    [IO.File]::Move($temporary, $manifestPath)
+    return $manifest
 }
 
-# Main Execution Logic
+function Get-BackupList([string]$Path) {
+    Get-ChildItem -LiteralPath $Path -Directory | Where-Object { $_.Name -match $backupNamePattern } |
+        Sort-Object Name -Descending | ForEach-Object {
+            $folder = $_
+            $manifestPath = Join-Path $folder.FullName 'backup-manifest.json'
+            $manifest = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+                try { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable }
+                catch { Write-Warning "Unreadable manifest in $($folder.FullName)" }
+            }
+            [pscustomobject]@{
+                BackupName = $folder.Name; Path = $folder.FullName; Date = $folder.CreationTime
+                Age = [math]::Round(((Get-Date) - $folder.CreationTime).TotalDays, 1)
+                SizeMB = if ($manifest) { $manifest.TotalSizeMB }
+                HasManifest = $null -ne $manifest
+                SourceCount = if ($manifest) { $manifest.SourceCount }
+            }
+        }
+}
+
+function Test-BackupIntegrity([string]$Path) {
+    $run = Get-BackupFullPath $Path
+    Assert-PlainDirectoryPath $run
+    $manifest = Get-Content -LiteralPath (Join-Path $run 'backup-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+    $isLegacy = -not $manifest.ContainsKey('SchemaVersion')
+    if (-not $isLegacy -and ($manifest.SchemaVersion -ne '2.0' -or $manifest.Tool -ne 'manage-windows-backup')) {
+        throw 'Unsupported backup manifest.'
+    }
+    if (-not $isLegacy -and $manifest.Status -ne 'Complete') { throw 'Incomplete backup manifest.' }
+    if ($manifest.Results -isnot [array] -or $manifest.Results.Count -eq 0 -or
+        $manifest.SourceCount -ne $manifest.Results.Count) { throw 'Incomplete backup source list.' }
+    $contentVerified = -not $isLegacy
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in $manifest.Results) {
+        if ($row.Success -isnot [bool] -or -not $row.Success) { throw "Unsuccessful source: $($row.Source)" }
+        if ($isLegacy) {
+            # Legacy manifests store absolute paths. Only map a direct child of the original run.
+            if (-not $manifest.BackupFolder -or -not $row.Destination -or
+                (Split-Path -Parent $row.Destination) -ne $manifest.BackupFolder) { throw 'Invalid legacy destination.' }
+            $relative = Split-Path -Leaf $row.Destination
+        }
+        else { $relative = $row.RelativeDestination }
+        if (-not $relative -or $relative -in @('.', '..') -or $relative -match '[:\\/]' -or -not $seen.Add($relative)) {
+            throw 'Invalid or duplicate backup destination.'
+        }
+        $dest = Join-Path $run $relative
+        if (-not (Test-Path -LiteralPath $dest -PathType Container)) { throw "Missing destination: $relative" }
+        Assert-PlainDirectoryPath $dest
+        if (-not $isLegacy) {
+            $observed = Measure-BackupContents $dest
+            if (-not $row.ContainsKey('TreeSha256')) { $contentVerified = $false }
+            elseif ($row.TreeSha256 -ne $observed.Sha256) { throw "Backup contents disagree with the manifest: $relative" }
+            if ($row.Status -ne 'Copied' -or $null -eq $row.FileCount -or $null -eq $row.SizeBytes -or
+                $observed.Count -ne $row.FileCount -or $observed.Bytes -ne $row.SizeBytes) {
+                throw "Backup contents disagree with the manifest: $relative"
+            }
+        }
+    }
+    if ($isLegacy) { Write-Host 'Legacy backup: recorded copy results and directory presence verified.' }
+    elseif ($contentVerified) { Write-Host 'Content verified: copied paths and file SHA-256 digests match the manifest.' }
+    else { Write-Host 'Present: recorded file counts and byte totals match; this manifest has no content digests.' }
+    return $true
+}
+
+function Remove-OldBackups([string]$Path, [int]$RetentionDays) {
+    $root = Get-BackupFullPath $Path
+    Assert-PlainDirectoryPath $root
+    $cutoff = [datetime]::UtcNow.AddDays(-$RetentionDays)
+    foreach ($folder in Get-ChildItem -LiteralPath $root -Directory) {
+        if ($folder.Name -notmatch '^Backup_\d{8}_\d{6}_(?<id>[a-f0-9]{32})$' -or
+            ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        $id = $Matches.id
+        $manifestPath = Join-Path $folder.FullName 'backup-manifest.json'
+        try {
+            $manifestFile = Get-Item -LiteralPath $manifestPath
+            if ($manifestFile.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+            if ($manifest.Tool -ne 'manage-windows-backup' -or $manifest.SchemaVersion -ne '2.0' -or
+                $manifest.RunId -ne $id -or $manifest.BackupFolder -ne $folder.FullName -or $manifest.Status -ne 'Complete') { continue }
+            $created = [datetimeoffset]::Parse($manifest.BackupDate, [cultureinfo]::InvariantCulture)
+            if ($created.UtcDateTime -ge $cutoff) { continue }
+            $ownedNames = @('backup-manifest.json','backup-results.csv')
+            foreach ($row in $manifest.Results) {
+                if ($row.RelativeDestination -notmatch '^source-\d{4,}$' -or -not $row.TreeSha256) { throw 'Unverified source directory' }
+                $ownedNames += $row.RelativeDestination, ($row.RelativeDestination + '.log')
+            }
+            if (@(Get-ChildItem -LiteralPath $folder.FullName -Force | Where-Object { $_.Name -notin $ownedNames -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }).Count) {
+                throw 'Backup contains additional files'
+            }
+            $null = Test-BackupIntegrity $folder.FullName
+        }
+        catch { Write-Warning "Skipping unrecognised backup $($folder.Name)"; continue }
+        if (-not $ApplyRetention) {
+            Write-Host "Eligible for removal: $($folder.FullName)"
+            continue
+        }
+        if ($folder.Parent.FullName -ne $root) { throw 'Retention target is outside the selected root.' }
+        if ($PSCmdlet.ShouldProcess($folder.FullName, 'Delete expired SPS backup')) {
+            Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction Stop
+            Write-Host "Removed $($folder.FullName)"
+        }
+    }
+}
+
+if ($Action -in @('CreateBackup','ListBackups','VerifyBackup','DeleteOldBackups') -and -not $BackupPath) {
+    throw "BackupPath is required for $Action."
+}
+if ($Action -eq 'RestoreBackup') { throw 'Automated restore is unsupported. Inspect the manifest to recover files into a separate directory.' }
+if ($Action -eq 'CreateBackup' -and ($BackupType -ne 'Files' -or $IncludeSystemState)) { throw 'Only file backups are supported.' }
 switch ($Action) {
-	'CreateBackup' {
-		if (-not $BackupPath) {
-			Write-Error 'BackupPath parameter is required for CreateBackup action'
-			return
-		}
-
-		if ($BackupType -eq 'Files' -or $BackupType -eq 'Both') {
-			if (-not $SourcePaths) {
-				Write-Error 'SourcePaths parameter is required for file backup'
-				return
-			}
-
-			$result = New-FileBackup -Sources $SourcePaths -Destination $BackupPath
-
-			if ($result -and $OutputCsv) {
-				$result.Results | Export-Csv -Path $OutputCsv -NoTypeInformation
-				Write-Host "`nExported backup results to $OutputCsv" -ForegroundColor Green
-			}
-		}
-
-		if ($BackupType -eq 'SystemImage') {
-			Write-Host 'System Image backup requires Windows Server Backup feature' -ForegroundColor Yellow
-			Write-Host "Use: wbadmin start backup -backupTarget:$BackupPath -include:C: -allCritical -quiet" -ForegroundColor Cyan
-		}
-	}
-
-	'ListBackups' {
-		if (-not $BackupPath) {
-			Write-Error 'BackupPath parameter is required for ListBackups action'
-			return
-		}
-
-		$backups = Get-BackupList -Path $BackupPath
-
-		if ($backups -and $OutputCsv) {
-			$backups | Export-Csv -Path $OutputCsv -NoTypeInformation
-			Write-Host "`nExported backup list to $OutputCsv" -ForegroundColor Green
-		}
-	}
-
-	'DeleteOldBackups' {
-		if (-not $BackupPath) {
-			Write-Error 'BackupPath parameter is required for DeleteOldBackups action'
-			return
-		}
-
-		Remove-OldBackups -Path $BackupPath -RetentionDays $RetentionDays
-	}
-
-	'VerifyBackup' {
-		if (-not $BackupPath) {
-			Write-Error 'BackupPath parameter is required for VerifyBackup action'
-			return
-		}
-
-		Test-BackupIntegrity -Path $BackupPath
-	}
-
+    'CreateBackup' {
+        if (-not $SourcePaths) { throw 'SourcePaths is required for file backup.' }
+        if (-not $PSCmdlet.ShouldProcess($BackupPath, 'Create file backup')) { break }
+        $result = New-FileBackup -Sources $SourcePaths -Destination $BackupPath
+        Write-Host "Backup manifest: $(Join-Path $result.BackupFolder 'backup-manifest.json')"
+        if (-not $PSBoundParameters.ContainsKey('OutputCsv')) { $OutputCsv = Join-Path $result.BackupFolder 'backup-results.csv' }
+        if ($OutputCsv) {
+            $csvDir = Split-Path -Parent $OutputCsv
+            if ($csvDir) { [void][IO.Directory]::CreateDirectory((Get-BackupFullPath $csvDir)) }
+            $result.Results | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation
+        }
+        if ($result.Status -ne 'Complete') { throw "Incomplete backup: inspect $($result.BackupFolder)." }
+    }
+    'ListBackups' {
+        $backups = @(Get-BackupList $BackupPath)
+        $backups | Format-Table -AutoSize BackupName, Date, Age, SizeMB, SourceCount | Out-Host
+        if (-not $PSBoundParameters.ContainsKey('OutputCsv')) { $OutputCsv = Resolve-SpsToolOutputPath -RelativePath 'manage-windows-backup/backup-results.csv' }
+        if ($OutputCsv) {
+            $csvDir = Split-Path -Parent $OutputCsv
+            if ($csvDir) { [void][IO.Directory]::CreateDirectory((Get-BackupFullPath $csvDir)) }
+            $backups | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation
+        }
+    }
+    'DeleteOldBackups' { Remove-OldBackups $BackupPath $RetentionDays }
+    'VerifyBackup' { Test-BackupIntegrity $BackupPath }
 	'GetStatus' {
 		Write-Host '=== Windows Backup Status ===' -ForegroundColor Cyan
 

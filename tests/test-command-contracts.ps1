@@ -27,7 +27,6 @@ Assert-SpsEqual -Actual $duplicateNames.Count -Expected 0 -Message "Discoverable
 # These two pre-existing omissions are frozen so new undocumented parameters
 # fail the suite without making the test rewrite unrelated command help.
 $knownParameterDocumentationGaps = @(
-    'manage-windows-backup:OutputCsv',
     'manage-windows-registry:OutputCsv'
 )
 $observedParameterDocumentationGaps = [Collections.Generic.List[string]]::new()
