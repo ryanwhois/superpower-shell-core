@@ -15,6 +15,8 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class SpsNativeWindow {
+    [DllImport("user32.dll", EntryPoint="SendMessageW")] public static extern IntPtr SelectEdit(IntPtr window, int message, IntPtr start, IntPtr end);
+    [DllImport("user32.dll", EntryPoint="SendMessageW", CharSet=CharSet.Unicode)] public static extern IntPtr ReplaceEdit(IntPtr window, int message, IntPtr undo, string text);
     [StructLayout(LayoutKind.Sequential)] public struct GuiInfo { public uint Size, Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint threadId, ref GuiInfo info);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flag);
@@ -117,9 +119,8 @@ function Complete-Picker([string]$Path) {
     $gui = [SpsNativeWindow+GuiInfo]::new()
     $gui.Size = [Runtime.InteropServices.Marshal]::SizeOf($gui)
     if (-not [SpsNativeWindow]::GetGUIThreadInfo(0,[ref]$gui) -or [SpsNativeWindow]::GetAncestor($gui.Focus,2) -ne $pickerWindow) { throw 'Picker filename does not own keyboard focus.' }
-    [Windows.Forms.SendKeys]::SendWait('^a')
-    $escaped = [regex]::Replace($Path, '[+^%~(){}\[\]]', { param($match) '{' + $match.Value + '}' })
-    [Windows.Forms.SendKeys]::SendWait($escaped)
+    [void][SpsNativeWindow]::SelectEdit($gui.Focus,0x00B1,[IntPtr]::Zero,[IntPtr](-1))
+    [void][SpsNativeWindow]::ReplaceEdit($gui.Focus,0x00C2,[IntPtr]1,$Path)
     $text = [Text.StringBuilder]::new(4096)
     [void][SpsNativeWindow]::SendMessage($gui.Focus,0x000D,[IntPtr]4096,$text)
     if ($text.ToString() -ne $Path -or [SpsNativeWindow]::GetForegroundWindow() -ne $pickerWindow) {
