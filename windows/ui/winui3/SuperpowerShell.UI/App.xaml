@@ -8,6 +8,38 @@
 			<ResourceDictionary.MergedDictionaries>
 				<XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
 			</ResourceDictionary.MergedDictionaries>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="AppCanvasBrush" Color="#F2F2F4"/>
+					<SolidColorBrush x:Key="AppPanelBrush" Color="#FAFAFA"/>
+					<SolidColorBrush x:Key="AppSurfaceBrush" Color="#FFFFFF"/>
+					<SolidColorBrush x:Key="AppBorderBrush" Color="#E4E4E7"/>
+					<SolidColorBrush x:Key="AppTextBrush" Color="#232326"/>
+					<SolidColorBrush x:Key="AppTextMutedBrush" Color="#55555F"/>
+					<SolidColorBrush x:Key="AppAccentBrush" Color="#1A40FF"/>
+					<SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFF"/>
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="Default">
+					<SolidColorBrush x:Key="AppCanvasBrush" Color="#17171A"/>
+					<SolidColorBrush x:Key="AppPanelBrush" Color="#212126"/>
+					<SolidColorBrush x:Key="AppSurfaceBrush" Color="#232326"/>
+					<SolidColorBrush x:Key="AppBorderBrush" Color="#41414B"/>
+					<SolidColorBrush x:Key="AppTextBrush" Color="#F2F2F4"/>
+					<SolidColorBrush x:Key="AppTextMutedBrush" Color="#B5B3C0"/>
+					<SolidColorBrush x:Key="AppAccentBrush" Color="#1A40FF"/>
+					<SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFF"/>
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="HighContrast">
+					<SolidColorBrush x:Key="AppCanvasBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+					<SolidColorBrush x:Key="AppPanelBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+					<SolidColorBrush x:Key="AppSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+					<SolidColorBrush x:Key="AppBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+					<SolidColorBrush x:Key="AppTextBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+					<SolidColorBrush x:Key="AppTextMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+					<SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+					<SolidColorBrush x:Key="AppOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
 
 			<Thickness x:Key="SpsSpacingX2">2</Thickness>
 			<Thickness x:Key="SpsSpacingX4">4</Thickness>
@@ -17,20 +49,13 @@
 			<Thickness x:Key="SpsSpacingX12">12</Thickness>
 			<Thickness x:Key="SpsSpacingX14">14</Thickness>
 			<Thickness x:Key="SpsSpacingX16">16</Thickness>
-			<CornerRadius x:Key="SpsCornerRadius">12</CornerRadius>
+			<CornerRadius x:Key="SpsCornerRadius">4</CornerRadius>
 
 			<!-- Native color resources track light, dark, and Windows contrast themes. -->
-<SolidColorBrush x:Key="AppCanvasBrush" Color="{ThemeResource SolidBackgroundFillColorBase}"/>
-<SolidColorBrush x:Key="AppPanelBrush" Color="{ThemeResource LayerFillColorDefault}"/>
-<SolidColorBrush x:Key="AppSurfaceBrush" Color="{ThemeResource CardBackgroundFillColorDefault}"/>
 <SolidColorBrush x:Key="AppInputBrush" Color="{ThemeResource ControlFillColorDefault}"/>
-<SolidColorBrush x:Key="AppBorderBrush" Color="{ThemeResource ControlStrokeColorDefault}"/>
 <SolidColorBrush x:Key="AppDividerBrush" Color="{ThemeResource DividerStrokeColorDefault}"/>
-<SolidColorBrush x:Key="AppTextBrush" Color="{ThemeResource TextFillColorPrimary}"/>
-<SolidColorBrush x:Key="AppTextMutedBrush" Color="{ThemeResource TextFillColorSecondary}"/>
 <SolidColorBrush x:Key="AppTextInverseBrush" Color="{ThemeResource TextOnAccentFillColorPrimary}"/>
 <SolidColorBrush x:Key="AppDangerBrush" Color="{ThemeResource SystemFillColorCritical}"/>
-<SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemAccentColor}"/>
 <SolidColorBrush x:Key="AppCardShadowBrush" Color="{ThemeResource ControlAltFillColorTransparent}"/>
 <SolidColorBrush x:Key="AppCommandBarBrush" Color="{ThemeResource SolidBackgroundFillColorBase}"/>
 <SolidColorBrush x:Key="AppCommandBarForegroundBrush" Color="{ThemeResource TextFillColorPrimary}"/>
@@ -112,7 +137,7 @@
 				<Setter Property="HorizontalAlignment"
 						Value="Stretch"/>
 				<Setter Property="CornerRadius"
-						Value="8"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
 						Value="{StaticResource SpsSpacingX8}"/>
 			</Style>
@@ -128,7 +153,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="CornerRadius"
-						Value="8"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
 						Value="{StaticResource SpsSpacingX8}"/>
 			</Style>
@@ -156,7 +181,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="CornerRadius"
-						Value="8"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="SelectionMode"
 						Value="Single"/>
 			</Style>
@@ -168,7 +193,7 @@
 				<Setter Property="Foreground"
 						Value="{ThemeResource AppTextBrush}"/>
 				<Setter Property="CornerRadius"
-						Value="8"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
 						Value="{StaticResource SpsSpacingX8}"/>
 				<Setter Property="Margin"
@@ -184,9 +209,9 @@
 			<Style x:Key="PrimaryCommandButtonStyle"
 				   TargetType="AppBarButton">
 				<Setter Property="Foreground"
-						Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+						Value="{ThemeResource AppOnAccentBrush}"/>
 				<Setter Property="Background"
-						Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+						Value="{ThemeResource AppAccentBrush}"/>
 				<Setter Property="FontWeight"
 						Value="SemiBold"/>
 			</Style>
@@ -330,7 +355,7 @@
 				<Setter Property="Padding"
 						Value="10,6,10,6"/>
 				<Setter Property="CornerRadius"
-						Value="999"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="FontSize"
 						Value="12"/>
 				<Setter Property="MinHeight"
@@ -346,7 +371,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="CornerRadius"
-						Value="999"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
 						Value="{StaticResource SpsSpacingX10}"/>
 			</Style>
@@ -360,7 +385,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="CornerRadius"
-						Value="999"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Width"
 						Value="34"/>
 				<Setter Property="Height"
@@ -378,7 +403,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="CornerRadius"
-						Value="10"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="Padding"
 						Value="{StaticResource SpsSpacingX10}"/>
 			</Style>
@@ -408,7 +433,7 @@
 				<Setter Property="Padding"
 						Value="12,5,12,5"/>
 				<Setter Property="CornerRadius"
-						Value="999"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="FontSize"
 						Value="12"/>
 				<Setter Property="MinHeight"
@@ -420,17 +445,17 @@
 			<Style x:Key="CategoryPillButtonSelectedStyle"
 				   TargetType="Button">
 				<Setter Property="Background"
-						Value="{ThemeResource AppTextBrush}"/>
+						Value="{ThemeResource AppAccentBrush}"/>
 				<Setter Property="Foreground"
-						Value="{ThemeResource AppCanvasBrush}"/>
+						Value="{ThemeResource AppOnAccentBrush}"/>
 				<Setter Property="BorderBrush"
-						Value="{ThemeResource AppTextBrush}"/>
+						Value="{ThemeResource AppAccentBrush}"/>
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="Padding"
 						Value="12,5,12,5"/>
 				<Setter Property="CornerRadius"
-						Value="999"/>
+						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="FontSize"
 						Value="12"/>
 				<Setter Property="FontWeight"

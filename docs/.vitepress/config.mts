@@ -29,7 +29,8 @@ export default defineConfig({
     'README.md': 'index.md',
   },
   head: [
-    ['meta', { name: 'theme-color', content: '#07150d' }],
+    ['link', { rel: 'icon', href: `${(process.env.DOCS_BASE || '/').replace(/\/?$/, '/')}favicon.ico` }],
+    ['meta', { name: 'theme-color', content: '#17171a' }],
     ['meta', { name: 'color-scheme', content: 'dark light' }],
   ],
   themeConfig: {

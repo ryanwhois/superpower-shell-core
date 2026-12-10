@@ -88,6 +88,9 @@ function Test-CandidateInventory([string]$Kind, [string[]]$Entries, [string[]]$T
         foreach ($path in $actual) {
             if ($path -match '^(windows|script-style)/' -and !$expected.Contains($path)) { throw "Unexpected portable backend file $path" }
         }
+        foreach ($asset in @('Assets/Sps.ico','Assets/Square44x44Logo.png')) {
+            if (!$actual.Contains($asset)) { throw "Portable UI asset is missing: $asset" }
+        }
         if (!$actual.Contains('SuperpowerShell.UI.exe')) { throw 'Portable UI executable is missing.' }
     }
 }

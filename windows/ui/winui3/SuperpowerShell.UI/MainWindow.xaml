@@ -23,11 +23,9 @@
 							VerticalAlignment="Center">
 					<StackPanel Orientation="Horizontal"
 								Spacing="6">
-						<TextBlock
-							FontSize="24"
-							FontWeight="Bold"
-							Text="◈"
-							Foreground="{ThemeResource AppTextBrush}"/>
+						<Image Width="32" Height="32" VerticalAlignment="Center"
+							Source="ms-appx:///Assets/Square44x44Logo.png"
+							AutomationProperties.AccessibilityView="Raw"/>
 						<TextBlock
 							x:Name="HeaderText"
 							Style="{StaticResource PageTitleStyle}"
@@ -66,7 +64,7 @@
 					AutomationProperties.Name="Application commands"
 					DefaultLabelPosition="Right"
 					IsOpen="False">
-					<AppBarButton x:Name="InvestigateButton" Label="Investigate this PC" Icon="Find" Click="Investigate_Click" AutomationProperties.AutomationId="InvestigatePC"/>
+					<AppBarButton x:Name="InvestigateButton" Label="Investigate this PC" Style="{StaticResource PrimaryCommandButtonStyle}" Icon="Find" Click="Investigate_Click" AutomationProperties.AutomationId="InvestigatePC"/>
                     <AppBarButton x:Name="CompareInvestigationsButton" Label="Compare investigations" Icon="Switch" Click="CompareInvestigations_Click"/>
                     <AppBarButton x:Name="OpenInvestigationButton" Label="Open investigation" Icon="OpenFile" Click="OpenInvestigation_Click"/>
                     <AppBarButton

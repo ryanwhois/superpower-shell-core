@@ -34,6 +34,8 @@ windows/cli/standalone-launcher/output/
 *.avif
 *.svg
 *.ico
+!/docs/public/favicon.ico
+!/windows/ui/winui3/SuperpowerShell.UI/Assets/Sps.ico
 *.mp4
 *.mov
 *.avi

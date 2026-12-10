@@ -13,6 +13,7 @@
     <EnableDefaultItems>true</EnableDefaultItems>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateAppxPackageOnBuild>false</GenerateAppxPackageOnBuild>
+    <ApplicationIcon>Assets\Sps.ico</ApplicationIcon>
     <AppxPackageLogo>Assets\StoreLogo.png</AppxPackageLogo>
     <PackageId>com.superpowershell.ui</PackageId>
     <PackageDisplayName>Superpower Shell UI</PackageDisplayName>
@@ -41,6 +42,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Remove="Assets\Sps.ico" />
     <None Remove="Assets\StoreLogo.png" />
     <None Remove="Assets\Square150x150Logo.png" />
     <None Remove="Assets\Square44x44Logo.png" />
@@ -49,6 +51,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Assets\Sps.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\StoreLogo.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

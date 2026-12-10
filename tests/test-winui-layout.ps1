@@ -18,6 +18,18 @@ $appXamlPath = Join-Path $uiRoot 'App.xaml'
 $codePath = Join-Path $uiRoot 'MainWindow.xaml.cs'
 $parserPath = Join-Path $uiRoot 'Services/CommandArgumentParser.cs'
 
+$icon = Join-Path $uiRoot 'Assets/Sps.ico'
+$favicon = Join-Path $repositoryRoot 'docs/public/favicon.ico'
+Assert-SpsEqual -Actual (Get-FileHash $icon).Hash -Expected (Get-FileHash $favicon).Hash -Message 'The desktop and documentation must ship the same SPS mark'
+$iconBytes = [IO.File]::ReadAllBytes($icon)
+Assert-SpsEqual -Actual ([BitConverter]::ToUInt16($iconBytes, 2)) -Expected 1 -Message 'The Windows icon must have an ICO directory'
+$frameCount = [BitConverter]::ToUInt16($iconBytes, 4)
+$dimensions = for ($index = 0; $index -lt $frameCount; $index++) {
+    $width = $iconBytes[6 + 16 * $index]
+    if ($width) { $width } else { 256 }
+}
+Assert-SpsEqual -Actual ($dimensions -join ',') -Expected '16,20,24,32,40,48,64,128,256' -Message 'The icon must include native sizes from the title bar to high-DPI Explorer'
+
 $xamlText = Get-Content -LiteralPath $xamlPath -Raw
 $appXamlText = Get-Content -LiteralPath $appXamlPath -Raw
 $codeText = Get-Content -LiteralPath $codePath -Raw

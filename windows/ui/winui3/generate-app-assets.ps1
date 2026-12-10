@@ -2,7 +2,7 @@
 .SYNOPSIS
     Recreate the source-owned terminal glyph assets required by the WinUI package.
 .DESCRIPTION
-    Draws a simple terminal chevron and cursor at each manifest size. No external
+    Draws the SPS terminal mark at manifest, Windows icon and favicon sizes. No external
     logos, fonts, downloads or image libraries are required on Windows.
 #>
 Set-StrictMode -Version Latest
@@ -20,24 +20,65 @@ $sizes = @{
     'Wide310x150Logo.png' = @(310,150)
     'SplashScreen.png' = @(620,300)
 }
-foreach ($name in $sizes.Keys) {
-    $width,$height = $sizes[$name]
-    $bitmap = [Drawing.Bitmap]::new($width,$height)
+function New-SpsMark([int]$Width, [int]$Height) {
+    $bitmap = [Drawing.Bitmap]::new($Width, $Height)
     $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    $unit = [single]([math]::Min($width,$height))
-    $pen = [Drawing.Pen]::new([Drawing.Color]::FromArgb(54,217,170), [single]($unit * 0.075))
+    $blue = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#1A40FF'))
     try {
-        $graphics.Clear([Drawing.Color]::FromArgb(9,22,29))
+        $graphics.Clear([Drawing.ColorTranslator]::FromHtml('#17171A'))
         $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $left = [single](($width - $unit) / 2)
-        $graphics.DrawLines($pen, [Drawing.PointF[]]@(
-            [Drawing.PointF]::new($left + $unit * 0.23, $unit * 0.3),
-            [Drawing.PointF]::new($left + $unit * 0.43, $unit * 0.5),
-            [Drawing.PointF]::new($left + $unit * 0.23, $unit * 0.7)
-        ))
-        $graphics.DrawLine($pen, $left + $unit * 0.52, $unit * 0.7, $left + $unit * 0.78, $unit * 0.7)
-        $bitmap.Save((Join-Path $assetRoot $name), [Drawing.Imaging.ImageFormat]::Png)
+        $unit = [single]([Math]::Min($Width, $Height) / 32)
+        $graphics.TranslateTransform(($Width - 32 * $unit) / 2, ($Height - 32 * $unit) / 2)
+        $graphics.ScaleTransform($unit, $unit)
+
+        # A folded S and a block cursor on a 32-unit grid.
+        $outline = @(9,6, 25,6, 21,10, 11,10, 9,12, 19,15, 21,18,
+                     14,25, 4,25, 8,21, 12,21, 15,18, 5,15, 3,12)
+        $points = for ($i = 0; $i -lt $outline.Count; $i += 2) {
+            [Drawing.PointF]::new($outline[$i], $outline[$i + 1])
+        }
+        $graphics.FillPolygon([Drawing.Brushes]::White, [Drawing.PointF[]]$points)
+        $graphics.FillRectangle($blue, 19, 21, 10, 5)
+        $stream = [IO.MemoryStream]::new()
+        try {
+            $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+            return ,$stream.ToArray()
+        }
+        finally { $stream.Dispose() }
     }
-    finally { $pen.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
+    finally { $blue.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
 }
-Write-Host 'Generated five source-owned terminal glyph assets.'
+
+foreach ($name in $sizes.Keys) {
+    $width, $height = $sizes[$name]
+    [IO.File]::WriteAllBytes((Join-Path $assetRoot $name), (New-SpsMark $width $height))
+}
+
+$iconSizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
+$frames = foreach ($size in $iconSizes) { ,(New-SpsMark $size $size) }
+$iconStream = [IO.MemoryStream]::new()
+$writer = [IO.BinaryWriter]::new($iconStream)
+try {
+    $writer.Write([uint16]0)
+    $writer.Write([uint16]1)
+    $writer.Write([uint16]$frames.Count)
+    $offset = 6 + 16 * $frames.Count
+    for ($i = 0; $i -lt $frames.Count; $i++) {
+        $dimension = [byte]($iconSizes[$i] % 256)
+        $writer.Write($dimension)
+        $writer.Write($dimension)
+        $writer.Write([uint16]0)
+        $writer.Write([uint16]1)
+        $writer.Write([uint16]32)
+        $writer.Write([uint32]$frames[$i].Length)
+        $writer.Write([uint32]$offset)
+        $offset += $frames[$i].Length
+    }
+    foreach ($frame in $frames) { $writer.Write([byte[]]$frame) }
+    $writer.Flush()
+    $bytes = $iconStream.ToArray()
+    [IO.File]::WriteAllBytes((Join-Path $assetRoot 'Sps.ico'), $bytes)
+    [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot '../../../docs/public/favicon.ico'), $bytes)
+}
+finally { $writer.Dispose(); $iconStream.Dispose() }
+Write-Host 'Generated the SPS package artwork, application icon and documentation favicon.'

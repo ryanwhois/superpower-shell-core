@@ -33,6 +33,7 @@ public sealed partial class App : Application
 
 		_window = new MainWindow(_monitoring, UiMonitoringConfiguration.LogPath);
 		_window.Closed += Window_Closed;
+		_window.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Sps.ico"));
 		_window.Activate();
 
 		_window.AppWindow.Resize(new SizeInt32(1320, 860));
