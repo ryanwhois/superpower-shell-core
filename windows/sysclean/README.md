@@ -22,11 +22,21 @@ File hygiene utilities to surface clutter, stale data, and risky leftovers acros
 
 ## Examples
 
+### Find Empty Folders
+
+Choose a specific directory to keep the scan bounded. From the repository root, for example:
+
+```powershell
+pwsh ./windows/sysclean/find-empty-folders.ps1 -RootPath "$HOME\Documents" -OutputCsv empty-folders.csv
+```
+
+The command prints matching paths, the total and the CSV location. A completed scan with zero matches writes a CSV containing only the `FullName` header. If entries could not be read, the warning identifies the scan as incomplete.
+
 ### Find Duplicate Files
 Quickly spot duplicate content under a user profile.
 
 ```powershell
-pwsh ./windows/sysclean/find-duplicate-files.ps1 -RootPath \"C:\\Users\\Alice\" -OutputCsv duplicates.csv
+pwsh ./windows/sysclean/find-duplicate-files.ps1 -RootPath "C:\Users\Alice" -OutputCsv duplicates.csv
 ```
 
 ```
@@ -39,7 +49,7 @@ GroupId,Hash,Path
 Summarize space-heavy folders above 500 MB.
 
 ```powershell
-pwsh ./windows/sysclean/find-large-folders.ps1 -RootPath \"C:\\Users\\Alice\" -MinSizeMB 500 -OutputCsv big-folders.csv
+pwsh ./windows/sysclean/find-large-folders.ps1 -RootPath "C:\Users\Alice" -MinSizeMB 500 -OutputCsv big-folders.csv
 ```
 
 ```

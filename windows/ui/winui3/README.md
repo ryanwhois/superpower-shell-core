@@ -9,6 +9,8 @@ This folder contains the optional WinUI 3 frontend for SuperpowerShell.
 - `generate-app-assets.ps1` - reproducible, source-owned terminal glyph images required by the package manifest; the five PNGs are tracked so a clean clone builds without generating them
 - `SuperpowerShell.UI.sln` - solution wrapper for IDE workflows
 
+For operator instructions, see the [workbench guide](../../../docs/command-workbench.md). For keyboard, file picker and cancellation fixtures against an extracted executable, see [native acceptance](../../../tests/native/README.md).
+
 ## Optional install model
 
 - Developers can run directly from source for development.

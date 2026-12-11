@@ -24,12 +24,7 @@ Run a default surface map and export results to JSON and CSV.
 pwsh ./windows/bluetooth/map-bluetooth-surface.ps1
 ```
 
-```
-Adapter : USB Bluetooth Adapter
-Radios  : 1
-Devices : 3 (2 BLE, 1 Classic)
-Findings: No issues detected.
-```
+The collector prints progress while reading device metadata, drivers and properties. Its final summary gives node, edge and finding counts plus the JSON and CSV paths. In the desktop workbench, a two-minute deadline stops a stalled inventory with exit code `124`. A direct PowerShell run can continue beyond that deadline.
 
 ### Full Inventory with Device Properties
 Include non-OK devices and verbose PnP properties.

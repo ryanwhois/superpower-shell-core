@@ -9,7 +9,8 @@ See the [guided command workbench guide](../../../../docs/command-workbench.md) 
 
 - Runs from the same repository as an optional Windows sub-project.
 - Discoverable commands are loaded from the existing `sps` command catalog.
-- Command filtering + search are available in the command pane.
+- Search by display title or script identity. The guided investigation action previews collection scope and lets operators reopen saved evidence.
+- History & Diagnostics includes local usage statistics. The ordered event journal and debug log serve different purposes.
 - The command browser and workbench reflow into a stacked layout below 900
   effective pixels instead of compressing the desktop columns.
 - Parameters are generated from passive type/required/allowed-value/help metadata, use accessible labels, and
@@ -20,7 +21,7 @@ See the [guided command workbench guide](../../../../docs/command-workbench.md) 
 - Command runs support:
   - live validation of quoted, single-line raw arguments
   - Windows and UNC paths without backslash corruption
-  - command output/error capture
+  - separately streamed output and errors, with the last 65,536 characters retained per stream
   - exit-code display
   - cancel/in-flight cancellation
   - command history with restorable configuration and elapsed time

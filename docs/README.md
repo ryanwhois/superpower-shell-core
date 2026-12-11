@@ -35,7 +35,7 @@ Before installing or running the toolkit, read the [canonical disclaimer](./disc
 
 | Guide | Use It For |
 | --- | --- |
-| [Guided Command Workbench](./command-workbench.md) | Configure typed parameters, preview commands, cancel runs, restore inputs, and export results. |
+| [Guided Command Workbench](./command-workbench.md) | Launch the Windows app, investigate this PC, reopen evidence offline, or inspect a command’s output and local usage statistics. |
 | [Cross-Platform Toolbox](./cross-platform-toolbox.md) | Choose the Windows or Linux triage and reporting path. |
 | [Windows Security Toolkit](./windows-security-toolkit.md) | Navigate the PowerShell operational and security modules. |
 | [Windows Integration](./windows-integration.md) | Install SPS, run commands directly, and integrate with Windows automation. |

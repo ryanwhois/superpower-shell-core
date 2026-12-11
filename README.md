@@ -201,7 +201,7 @@ The tool requests the supplied HTTP(S) URLs, follows configured redirects, and l
 
 ### Configure Commands In The Desktop Workbench
 
-The WinUI app exposes the Windows command catalog through search and typed forms. It includes required-field feedback, constrained choices, invocation preview, pins, session history, cancellation, and JSON result export. Commands supporting PowerShell's `ShouldProcess` expose a `-WhatIf` preview option.
+Extract the complete portable Windows x64 ZIP and open `SuperpowerShell.UI.exe` with PowerShell 7 installed. Choose **Investigate This PC** for a guided local collection, or search for a single command by its display title or script name. For example, **Find Empty Folders** runs `find-empty-folders`. The workbench shows the script path and a copyable PowerShell invocation before execution. It includes required-field feedback, constrained choices, invocation preview, pins, session history, cancellation, and JSON result export. Commands supporting PowerShell's `ShouldProcess` expose a `-WhatIf` preview option.
 
 ```mermaid
 stateDiagram-v2

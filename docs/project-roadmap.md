@@ -1,10 +1,12 @@
 # Project Roadmap
 
-Reviewed on 3 October 2026. The near-term objective is to make the existing Windows and Linux toolkit easier to operate, understand, and verify. The project already has substantial command coverage; the largest immediate gaps are at the boundaries between discovery, configuration, execution, and release packaging.
+Updated 11 December 2026. The current Windows milestone is a local investigation that can be previewed, cancelled, reopened and compared. The October verification results below describe that earlier checkout.
 
 ## Windows investigation candidate
 
 The current workbench adds a guided local investigation, retained partial output, offline artifact previews and comparisons. The PowerShell entry point is `sps run-windows-quick-triage -Profile InvestigateThisPC`. The [workbench guide](./command-workbench.md) describes the operator journey. The [release process](./release-process.md) describes how to build a candidate from a selected commit.
+
+The catalog now exposes display titles alongside stable CLI identifiers. Typed forms support parameter sets, arrays and filename completion. The desktop records selections, runs, outcomes and elapsed times in a local usage journal. The generated command reference is checked against the public catalog during documentation validation.
 
 Release qualification tracks the CLI, portable desktop, standalone tools and Linux archive separately. The desktop gate includes a clean standard-user Windows machine, cancellation and offline reopen/export. Signing and MSIX lifecycle testing are separate milestones.
 

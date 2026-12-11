@@ -2,7 +2,7 @@
 
 The Windows desktop app turns the SPS catalog into a searchable, typed command form. It uses the same scripts and execution guards as the CLI. Use it to discover a command, inspect its parameters, preview the invocation, and review results without repeatedly looking up syntax.
 
-## Investigate this PC
+## Investigate This PC
 
 Select **Investigate This PC** to review the local collection and its output directory. **Run** collects host facts, installed software, up to 300 service records and a ten-second performance sample. Results show the coverage of each step. Select a JSON or CSV artifact to read a text preview, or export the summary. **Open Investigation** reopens the saved `investigation.json` offline.
 
@@ -24,6 +24,8 @@ Each workbench window writes an ordered JSON Lines journal to `%LOCALAPPDATA%\Su
 
 ## First Run
 
+For a portable build, extract the entire Windows x64 ZIP and open `SuperpowerShell.UI.exe`. Keep its bundled scripts beside the executable and make PowerShell 7 available as `pwsh`. Running `sps` in PowerShell opens the CLI dashboard. Both interfaces use the same commands.
+
 From a development checkout, open PowerShell in `windows/ui/winui3` and run:
 
 ```powershell
@@ -38,8 +40,8 @@ This uses the repository's pinned .NET SDK family and launches an unpackaged app
 1. Search for a command by name, category, description, or script path. Try `compare-performance-evidence` to inspect a form without collecting host data.
 2. Select the command. Double-click opens **Configure**; it does not execute the command.
 3. Complete required fields. Choose explicit values for switches and constrained choices. Empty optional text fields and **Use command default** omit the parameter.
-4. Review the **Command preview**. **Copy command** produces a PowerShell invocation for a shell where `sps` is available.
-5. Choose **Run**. The app opens **Results**, reports the exit code, and keeps **Cancel run** available while the child process is running.
+4. Review the **Command Preview**. **Copy Command** produces a PowerShell invocation for a shell where `sps` is available.
+5. Choose **Run**. The app opens **Results**, reports the exit code, and keeps **Cancel Run** available while the child process is running.
 
 ## Parameter Behavior
 
@@ -54,7 +56,7 @@ The catalog describes declared parameter types, unconditional required fields, `
 | Required Value | Missing unconditional required fields produce inline feedback before execution. |
 | Advanced Arguments | Append explicit argument tokens, including common PowerShell parameters and empty values. |
 
-For a command with multiple parameter sets, select a set to narrow the form. Array controls accept one literal value per line. The preview repeats the parameter name for each array element. File and directory fields support browsing and typed paths.
+For a command with multiple parameter sets, select a set to narrow the form. Array controls accept one literal value per line. The preview repeats the parameter name for each array element. File and directory fields support browsing and typed paths. When a single-file field indicates a preferred extension, type the first letter of a filename and the workbench inserts the suffix after the caret. For example, typing `r` into an empty **BaselineJson** field produces `r.json`. Continue typing `eport` to get `report.json`. Typing `.json` yourself keeps one suffix. You can also enter a different extension, paste a complete path, or clear the field.
 
 PowerShell remains the final authority for parameter sets, complex types, custom validation attributes, permissions, and runtime prerequisites. Commands with older name-only metadata retain text fields; use advanced arguments for explicit switch syntax when connected to an older backend.
 
@@ -76,8 +78,10 @@ This replaces the earlier backslash-escaped quote convention: use doubled quotes
 
 ## Results and Repeat Work
 
+Command Output streams the script’s progress and results. Error Output displays the separate error stream. For scripts using the shared output helper, the workbench reports fresh declared output files and their sizes. An inventory can finish successfully with zero matching items. Check its summary and artifact path before interpreting an empty table.
+
 - **History.** Completed runs retain their original command, inputs, output, errors, exit code, and elapsed time for the current session, up to 200 entries.
-- **Restore Configuration.** Select an entry under **History & diagnostics**, then restore its inputs for inspection. Execution still requires Run.
+- **Restore Configuration.** Select an entry under **History & Diagnostics**, then restore its inputs for inspection. Execution still requires Run.
 - **Save Results.** Export the displayed completed run as JSON using the native file picker. The export includes command arguments and output, so choose a suitable destination for the information collected.
 - **Pinned Commands.** Pin with the command action or Ctrl+P. Pins survive packaged and portable launches; recent commands remain session-local.
 - **Cancellation.** Cancel requests termination of the launched process tree. It does not reverse work that the script has already performed.
@@ -98,6 +102,7 @@ Native theme colors follow Windows light, dark, and contrast settings. Parameter
 
 ## Troubleshooting
 
+- **Bluetooth Inventory Timed Out.** Map Bluetooth Surface displays progress as it queries Windows device providers. The workbench stops the collector after two minutes and reports exit code `124`. Inspect the last progress message in Results. The same CLI command has no workbench deadline.
 - **Catalog Will Not Load.** Check PowerShell 7 availability, the backend path in diagnostics, and the local debug log. CLI JSON discovery must return a JSON document without a terminal banner.
 - **Command Cannot Run.** Read the inline validation message, then inspect script help for parameter-set or runtime requirements. The app runs under the current user's privileges.
 - **Command Location Is Missing.** The app resolves the catalog's relative path against the discovered toolkit. A PATH-only backend may provide execution without a locally resolvable source file.

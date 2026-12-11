@@ -64,7 +64,7 @@ Artifacts: windows-report.md, windows-report.csv
 Create a scheduled run of the suite every Sunday at 2 AM.
 
 ```powershell
-pwsh ./windows/tasks/manage-scheduled-tasks.ps1 -Action Create -TaskName WeeklySecuritySuite -ScriptPath \"$(Resolve-Path ./windows/tasks/run-windows-security-suite.ps1)\" -Trigger Weekly -DaysOfWeek Sunday -Time 2am -RunElevated
+pwsh ./windows/tasks/manage-scheduled-tasks.ps1 -Action Create -TaskName WeeklySecuritySuite -ScriptPath "$(Resolve-Path ./windows/tasks/run-windows-security-suite.ps1)" -Trigger Weekly -DaysOfWeek Sunday -Time "02:00"
 ```
 
 ```

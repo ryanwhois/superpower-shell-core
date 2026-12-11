@@ -26,15 +26,12 @@ Profile,State,InboundDefault,OutboundDefault
 Domain,On,Block,Allow
 ```
 
-### Add Firewall Rule
-Allow HTTPS inbound for a specific application.
+### Audit Firewall Rules
+
+From an elevated PowerShell session, export the rule inventory for review.
 
 ```powershell
-pwsh ./windows/firewall/manage-windows-firewall.ps1 -Action AddRule -RuleName \"App HTTPS\" -Port 443 -Protocol TCP -Direction Inbound -AppPath \"C:\\Apps\\web\\app.exe\" -Profile Any -OutputCsv firewall-rules.csv
-```
-
-```
-Rule 'App HTTPS' added (Inbound TCP 443 Any).
+pwsh ./windows/firewall/manage-windows-firewall.ps1 -Action Audit -OutputCsv firewall-rules.csv
 ```
 
 ## Navigation

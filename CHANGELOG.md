@@ -9,7 +9,9 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 - Windows desktop local investigations with streamed progress, retained cancellation results, offline evidence previews and saved-run comparisons.
 - File ownership receipts for CLI installations, content verification for file backups, and scoped cloud inventory.
 - Structured software maintenance plans and commit-based package candidate verification.
-
+- Searchable command titles, compact workbench cards, an SPS app icon and blue selection highlighting.
+- Local command usage statistics and an ordered desktop event journal alongside debug logs.
+- Filename extension completion in typed workbench file fields.
 - A passive website PHP-usage scanner with per-URL evidence, confidence levels, CSV/JSON reports, and a loopback-only behavioural test.
 - Guided WinUI parameter forms with static type, required-field, allowed-value, help, and default-expression metadata.
 - Copyable PowerShell command previews and a WhatIf option for commands declaring ShouldProcess support.
@@ -18,6 +20,8 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ### Fixed
 
+- Suppressed repeated startup banners in desktop runs and reported fresh declared output artifacts.
+- Made Find Empty Folders report zero matches and incomplete scans. Added progress and a two-minute desktop deadline to Bluetooth inventory.
 - Preserved literal Boolean-looking text, explicit empty arguments, and trailing-backslash Windows paths through command dispatch.
 - Enabled cancellation before entering the busy state and preserved original command identity across asynchronous completion.
 - Preserved exact tool exit codes through the module, CLI wrapper, and desktop process bridge.
