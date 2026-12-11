@@ -218,6 +218,22 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     Set-Content -LiteralPath $debugPath -Value "first`n`n" -NoNewline
     Assert-SpsEqual -Actual ($bridge.GetDebugTailAsync(2).GetAwaiter().GetResult() -join '|') -Expected 'first|' -Message 'An intentional blank final log line must remain present'
 
+    $env:SPS_TOOLKIT_ROOT = $repositoryRoot
+    $scanRoot = Join-Path $temporaryRoot 'scan [fixture]'
+    $leaf = [IO.Directory]::CreateDirectory((Join-Path $scanRoot 'Known Empty')).FullName
+    $csv = Join-Path $temporaryRoot 'scan.csv'
+    $scan = [SuperpowerShell.UI.Models.SpsCommand]@{ Name = 'find-empty-folders' }
+    foreach ($root in @($scanRoot, $leaf)) {
+        $tokens = [string[]]@('-RootPath', $root, '-OutputCsv', $csv)
+        $result = $bridge.RunToolAsync($scan, $values, $tokens).GetAwaiter().GetResult()
+        Assert-SpsEqual $result.ExitCode 0 'The folder scan completes through the real desktop process bridge'
+        $count = if ($root -eq $leaf) { 0 } else { 1 }
+        Assert-SpsTest ($result.Output.Contains("Found $count empty folder")) 'The result distinguishes matches and no matches'
+        Assert-SpsTest ($result.Output.Contains("Saved: $csv") -and !$result.Output.Contains('S U P E R P O W E R')) 'Desktop output identifies the CSV and omits branding'
+        if ($count) { Assert-SpsTest ($result.Output.Contains($leaf)) 'The matching literal path appears in the results' }
+    }
+    $env:SPS_TOOLKIT_ROOT = $temporaryRoot
+
     # Encoded launchers otherwise normalize explicit script exit codes to 1. A
     # terminating exception must still fail, regardless of a prior native exit code.
     $env:SPS_UI_SPS_SCRIPT = Join-Path $temporaryRoot 'exit-fixture.ps1'
@@ -227,6 +243,10 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     $values.Clear()
     $result = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()
     Assert-SpsEqual -Actual $result.ExitCode -Expected 23 -Message 'Explicit script exit codes must survive the encoded launcher'
+    Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Value "[pscustomobject]@{ Result = 'visible-table-row' } | Format-Table -AutoSize"
+    $table = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()
+    Assert-SpsTest ($table.Output.Contains('visible-table-row')) 'Buffered PowerShell tables survive the desktop launcher'
+
     Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Value '$global:LASTEXITCODE = 0; throw "Controlled terminating failure"' -Encoding utf8
     $result = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()
     Assert-SpsEqual -Actual $result.ExitCode -Expected 1 -Message 'Terminating failures must not inherit a successful LASTEXITCODE'

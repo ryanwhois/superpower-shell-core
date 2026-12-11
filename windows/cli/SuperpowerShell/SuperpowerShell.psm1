@@ -894,10 +894,15 @@ function Invoke-SpsCommand {
 		throw "Unknown SPS command '$CommandName'. Run 'sps search $CommandName' to find a tool."
 	}
 
-	Write-SpsBanner -Compact
-	Write-SpsStatus -Level Info -Message ('Launching {0}/{1}' -f $command.Category, $command.Name)
-	Write-SpsStatus -Level Muted -Message $command.Synopsis
-	Write-Host ''
+	if ($env:SPS_WORKBENCH_OUTPUT -eq '1') {
+		$global:SpsWorkbenchOutputFiles = @{}
+	}
+	else {
+		Write-SpsBanner -Compact
+		Write-SpsStatus -Level Info -Message ('Launching {0}/{1}' -f $command.Category, $command.Name)
+		Write-SpsStatus -Level Muted -Message $command.Synopsis
+		Write-Host ''
+	}
 
 	$previousLocation = Get-Location
 	$global:LASTEXITCODE = 0
@@ -909,6 +914,14 @@ function Invoke-SpsCommand {
 		& $command.Path @namedArguments @positionalArguments
 		$commandSucceeded = $?
 		$commandExitCode = $LASTEXITCODE
+		if ($env:SPS_WORKBENCH_OUTPUT -eq '1') {
+			foreach ($path in $global:SpsWorkbenchOutputFiles.Keys) {
+				$file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+				if ($file -is [IO.FileInfo] -and $file.LastWriteTimeUtc.Ticks -ne $global:SpsWorkbenchOutputFiles[$path]) {
+					Write-Host "Saved: $($file.FullName) ($($file.Length) bytes)"
+				}
+			}
+		}
 	}
 	finally {
 		Set-Location -LiteralPath $previousLocation

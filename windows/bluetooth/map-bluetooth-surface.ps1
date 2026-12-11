@@ -132,20 +132,20 @@ function ConvertTo-SpsNodeId {
 
 <#
 .SYNOPSIS
-    Get PnP device properties for a Bluetooth device.
+    Index PnP properties for the requested Bluetooth devices.
 .DESCRIPTION
-    Retrieves selected device properties from PnP for the given instance ID.
+    Retrieves selected device properties in batches and groups rows by instance ID.
     Optionally includes all properties if VerboseProperties is specified.
 .PARAMETER InstanceId
     The Windows PnP instance ID of the device.
 .PARAMETER VerboseProperties
     Include all available PnP properties instead of just selected keys.
 .OUTPUTS
-    System.Management.Automation.PSCustomObject
+    Hashtable keyed by Windows device instance ID.
 #>
 function Get-DevicePropertyMap {
 	param(
-		[Parameter(Mandatory)] [string]$InstanceId,
+		[AllowEmptyCollection()] [string[]]$InstanceId,
 		[switch]$VerboseProperties
 	)
 
@@ -168,44 +168,44 @@ function Get-DevicePropertyMap {
 		'DEVPKEY_Device_RemovalPolicy'
 	)
 
-	$properties = [ordered]@{}
-	if (-not (Get-Command -Name Get-PnpDeviceProperty -ErrorAction SilentlyContinue)) {
-		return [PSCustomObject]$properties
-	}
-
-	foreach ($key in $propertyKeys) {
-		try {
-			$property = Get-PnpDeviceProperty -InstanceId $InstanceId -KeyName $key -ErrorAction Stop
-			if ($null -ne $property.Data) {
-				$name = $key.Replace('DEVPKEY_Device_', '')
-				$properties[$name] = ConvertTo-SafeString -Value $property.Data
-			}
+	$byDevice = @{}
+	if (!$InstanceId.Count -or !(Get-Command Get-PnpDeviceProperty -ErrorAction SilentlyContinue)) { return $byDevice }
+	$query = @{ ErrorAction = 'SilentlyContinue' }
+	if (!$VerboseProperties) { $query.KeyName = $propertyKeys }
+	for ($start = 0; $start -lt $InstanceId.Count; $start += 16) {
+		$last = [Math]::Min($start + 15, $InstanceId.Count - 1)
+		if ($InstanceId.Count -gt 1) {
+			Write-Host "Reading Bluetooth properties for devices $($start + 1)–$($last + 1) of $($InstanceId.Count)…"
 		}
-		catch {
-			$null = $_
-		}
-	}
-
-	if ($VerboseProperties) {
-		try {
-			$allProperties = Get-PnpDeviceProperty -InstanceId $InstanceId -ErrorAction Stop |
-				Where-Object { $null -ne $_.Data } |
-				Sort-Object KeyName |
-				ForEach-Object {
-					[PSCustomObject]@{
-						KeyName = $_.KeyName
-						Type    = $_.Type
-						Data    = ConvertTo-SafeString -Value $_.Data
-					}
+		$rows = Get-PnpDeviceProperty -InstanceId $InstanceId[$start..$last] @query |
+			Where-Object { $null -ne $_.PSObject.Properties['Data'] -and $null -ne $_.Data }
+		foreach ($device in ($rows | Group-Object InstanceId)) {
+			$properties = [ordered]@{}
+			foreach ($property in $device.Group) {
+				if ($property.KeyName -in $propertyKeys) {
+					$properties[$property.KeyName.Substring('DEVPKEY_Device_'.Length)] = ConvertTo-SafeString $property.Data
 				}
-			$properties['All'] = @($allProperties)
-		}
-		catch {
-			$properties['AllError'] = $_.Exception.Message
+			}
+			if ($VerboseProperties) {
+				$properties['All'] = @($device.Group | Sort-Object KeyName | ForEach-Object {
+					[PSCustomObject]@{ KeyName = $_.KeyName; Type = $_.Type; Data = ConvertTo-SafeString $_.Data }
+				})
+			}
+			$byDevice[$device.Name] = [PSCustomObject]$properties
 		}
 	}
-
-	return [PSCustomObject]$properties
+	# Some PnP providers omit individual devices from a multi-ID response.
+	# Retry those IDs individually and make any remaining gap visible.
+	$missing = @($InstanceId | Where-Object { !$byDevice.ContainsKey($_) })
+	if ($missing.Count -and $InstanceId.Count -gt 1) { Write-Host "Retrying $($missing.Count) devices omitted by the provider…" }
+	foreach ($id in $missing) {
+		if ($InstanceId.Count -gt 1) {
+			$single = Get-DevicePropertyMap -InstanceId @($id) -VerboseProperties:$VerboseProperties
+			if ($single.ContainsKey($id)) { $byDevice[$id] = $single[$id] }
+		}
+		else { Write-Warning 'PnP returned no readable properties for this device.' }
+	}
+	return $byDevice
 }
 
 <#
@@ -318,7 +318,7 @@ function Get-BluetoothDriverMap {
 	$driverMap = @{}
 
 	try {
-		Get-CimInstance -ClassName Win32_PnPSignedDriver -Filter "DeviceClass = 'Bluetooth'" -ErrorAction Stop |
+		Get-CimInstance -ClassName Win32_PnPSignedDriver -Filter "DeviceClass = 'Bluetooth'" -OperationTimeoutSec 20 -ErrorAction Stop |
 			ForEach-Object {
 				if (-not [string]::IsNullOrWhiteSpace($_.DeviceID)) {
 					$driverMap[$_.DeviceID.ToUpperInvariant()] = $_
@@ -345,7 +345,7 @@ function Get-BluetoothCimEntityMap {
 	$entityMap = @{}
 
 	try {
-		Get-CimInstance -ClassName Win32_PnPEntity -Filter "PNPClass = 'Bluetooth'" -ErrorAction Stop |
+		Get-CimInstance -ClassName Win32_PnPEntity -Filter "PNPClass = 'Bluetooth'" -OperationTimeoutSec 20 -ErrorAction Stop |
 			ForEach-Object {
 				if (-not [string]::IsNullOrWhiteSpace($_.DeviceID)) {
 					$entityMap[$_.DeviceID.ToUpperInvariant()] = $_
@@ -432,10 +432,13 @@ function Get-BluetoothSurfaceMap {
 	# Log operating parameters and environment context.
 	$generatedAt = Get-UtcStamp
 	$computerName = if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { [System.Environment]::MachineName }
+	Write-Host "Reading Bluetooth device metadata…"
 	$entityMap = Get-BluetoothCimEntityMap
+	Write-Host "Reading Bluetooth drivers…"
 	$driverMap = Get-BluetoothDriverMap
 
 	# Collect Bluetooth PnP devices, optionally filtering by status.
+	Write-Host "Enumerating Bluetooth devices…"
 	$pnpDevices = @(Get-PnpDevice -Class Bluetooth -ErrorAction Stop)
 	if (-not $IncludeAllStatuses) {
 		$pnpDevices = @($pnpDevices | Where-Object { $_.Status -eq 'OK' })
@@ -450,6 +453,8 @@ function Get-BluetoothSurfaceMap {
 	$sortedPnpDevices = @($pnpDevices | Sort-Object InstanceId)
 	$totalDevices = $sortedPnpDevices.Count
 	$currentDevice = 0
+	$deviceIds = @($sortedPnpDevices | ForEach-Object { $_.InstanceId })
+	$propertyMap = Get-DevicePropertyMap -InstanceId $deviceIds -VerboseProperties:$IncludeDeviceProperties
 
 	try {
 		foreach ($device in $sortedPnpDevices) {
@@ -474,8 +479,8 @@ function Get-BluetoothSurfaceMap {
 			$nodeId = ConvertTo-SpsNodeId -Kind $kind -InstanceId $instanceId
 			$instanceToNodeId[$lookupId] = $nodeId
 
-			$properties = Get-DevicePropertyMap -InstanceId $instanceId -VerboseProperties:$IncludeDeviceProperties
-			if ($properties.PSObject.Properties.Name -contains 'Parent' -and -not [string]::IsNullOrWhiteSpace($properties.Parent)) {
+			$properties = if ($propertyMap.ContainsKey($instanceId)) { $propertyMap[$instanceId] } else { [PSCustomObject]@{} }
+			if ($null -ne $properties.PSObject.Properties['Parent'] -and -not [string]::IsNullOrWhiteSpace($properties.Parent)) {
 				$parentReferences[$lookupId] = [string]$properties.Parent
 			}
 

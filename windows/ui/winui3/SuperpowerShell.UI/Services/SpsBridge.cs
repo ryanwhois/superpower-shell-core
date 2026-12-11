@@ -135,7 +135,18 @@ public sealed class SpsBridge
 				["parameter_count"] = parameterValues.Count.ToString(),
 				["raw_argument_count"] = rawArguments.Count.ToString()
 			});
-		return await CaptureAsync(cancellationToken, liveOutput ?? new RunOutput(), false, args.ToArray());
+		var output = liveOutput ?? new RunOutput();
+		if (!command.Name.Equals("map-bluetooth-surface", StringComparison.OrdinalIgnoreCase))
+			return await CaptureAsync(cancellationToken, output, false, args.ToArray());
+
+		using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		deadline.CancelAfter(TimeSpan.FromMinutes(2));
+		var result = await CaptureAsync(deadline.Token, output, false, args.ToArray());
+		if (!result.Cancelled || cancellationToken.IsCancellationRequested) return result;
+		return new Models.SpsRunResult {
+			ExitCode = 124, CommandLine = result.CommandLine, Output = result.Output,
+			Error = (result.Error + Environment.NewLine + "Bluetooth inventory exceeded its two-minute limit. The collector was stopped.").Trim()
+		};
 	}
 
 	/// <summary>Resolves a catalog script beneath the active toolkit's Windows directory.</summary>
@@ -302,6 +313,7 @@ public sealed class SpsBridge
 		var process = new Process();
 		var startInfo = process.StartInfo;
 		startInfo.UseShellExecute = false;
+		startInfo.Environment["SPS_WORKBENCH_OUTPUT"] = "1";
 		startInfo.CreateNoWindow = true;
 		startInfo.RedirectStandardInput = true;
 		startInfo.RedirectStandardOutput = true;

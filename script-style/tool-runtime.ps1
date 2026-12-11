@@ -184,6 +184,12 @@ function Initialize-SpsTool {
 		if ([string]::IsNullOrWhiteSpace($path)) {
 			continue
 		}
+		if ($env:SPS_WORKBENCH_OUTPUT -eq '1' -and (Get-Variable SpsWorkbenchOutputFiles -Scope Global -ErrorAction SilentlyContinue)) {
+			$absolute = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+			if (!$global:SpsWorkbenchOutputFiles.ContainsKey($absolute)) {
+				$global:SpsWorkbenchOutputFiles[$absolute] = [IO.File]::GetLastWriteTimeUtc($absolute).Ticks
+			}
+		}
 		$directory = if ([IO.Path]::HasExtension($path)) { Split-Path -Parent $path } else { $path }
 		if ($directory -and -not (Test-Path -LiteralPath $directory -PathType Container)) {
 			New-Item -ItemType Directory -Path $directory -Force | Out-Null

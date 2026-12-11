@@ -124,6 +124,10 @@ class WindowsConsoleFormatter {
     .PARAMETER ValueColor
         The console color for the value. Defaults to White.
     #>
+	static [void] WriteKeyValue([string]$Label, [object]$Value) {
+		[WindowsConsoleFormatter]::WriteKeyValue($Label, $Value, [ConsoleColor]::Gray, [ConsoleColor]::White)
+	}
+
 	static [void] WriteKeyValue(
 		[string]$Label,
 		[object]$Value,

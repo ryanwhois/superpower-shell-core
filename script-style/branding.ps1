@@ -91,6 +91,7 @@ function Write-SpsBanner {
         [int]$Index = $script:SpsSelectedBannerIndex
     )
 
+    if ($env:SPS_WORKBENCH_OUTPUT -eq '1') { return }
     $lines = Get-SpsBannerLines -Index $Index -Aligned
     foreach ($line in $lines) {
         Write-Host $line -ForegroundColor Cyan
