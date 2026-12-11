@@ -12,6 +12,7 @@ public sealed class SpsParameter
 	public List<string> ParameterSets { get; set; } = new();
 	public List<string> RequiredInSets { get; set; } = new();
 	public bool IsArray { get; set; }
+	public string FileExtension { get; set; } = string.Empty;
 	public string PathKind { get; set; } = string.Empty;
 	public string TypeName { get; set; } = "object";
 	public bool IsSwitch { get; set; }

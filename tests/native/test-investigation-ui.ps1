@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ExecutablePath,
-    [ValidateSet('Cancelled','Completed','Unavailable','Local')][string]$Scenario = 'Cancelled',
+    [ValidateSet('Cancelled','Completed','Unavailable','Local','Extension')][string]$Scenario = 'Cancelled',
     [string]$ToolkitRoot
 )
 Set-StrictMode -Version Latest
@@ -135,10 +135,31 @@ try {
         $process.Refresh()
         if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $uia::FromHandle($process.MainWindowHandle) }
     }
+    [void](Wait-For 'loaded command catalog' { (Find-In $window Id 'CommandCountText').Current.Name -match '[1-9][0-9]* of [1-9]' } 60)
+    if ($Scenario -eq 'Extension') {
+        [void][SpsNativeWindow]::SetForegroundWindow($process.MainWindowHandle)
+        $inputField = Find-Control Name 'BaselineJson parameter value'
+        $inputField.SetFocus()
+        foreach ($case in @(
+            @('r', 'r.json'), @('eport', 'report.json'), @('.json', 'report.json'),
+            @('^a{BACKSPACE}', ''), @('x', 'x.json'), @('{BACKSPACE}', ''),
+            @('s', 's.json'), @('.txt', 's.txt')
+        )) {
+            Send-ScopedKey $case[0]
+            $actual = Read-Text $inputField
+            if ($actual -cne $case[1]) { throw "After '$($case[0])' expected '$($case[1])', got '$actual'." }
+        }
+        Send-ScopedKey '^a{BACKSPACE}'
+        $valuePattern = $inputField.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        $fullPath = 'C:\Reports With Spaces\annual.JSON'
+        $valuePattern.SetValue($fullPath)
+        if ((Read-Text $inputField) -cne $fullPath) { throw 'A complete file path must keep its original extension.' }
+        Write-Output 'Native file extension and caret checks passed.'
+        return
+    }
     $button = Find-Control Id InvestigatePC
     [void](Wait-For 'enabled guided command' { if ($button.Current.IsEnabled) { $true } })
     if (-not $button.Current.Name) { throw 'Missing investigation accessible name.' }
-    [void](Wait-For 'loaded command catalog' { (Find-In $window Id 'CommandCountText').Current.Name -match '[1-9][0-9]* of [1-9]' } 60)
     foreach ($width in @(740, 1200)) {
         if (-not [SpsNativeWindow]::SetWindowPos($process.MainWindowHandle,[IntPtr]::Zero,0,0,$width,760,6)) { throw 'Resize failed.' }
         [void](Wait-For "visible header and execution controls at $width" {

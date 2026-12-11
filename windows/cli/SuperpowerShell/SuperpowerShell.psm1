@@ -190,8 +190,14 @@ function Get-SpsStaticCommandDescriptor {
 				}
 			}
 			$name = $parameter.Name.VariablePath.UserPath
+			$fileExtension = switch -Regex ($name) {
+				'(Json|Csv|Html|Xml|Yaml|Yml|Txt)(?:File|Path)?$' { '.' + $Matches[1].ToLowerInvariant() }
+				'Markdown(?:File|Path)?$' { '.md' }
+				default { '' }
+			}
 			$helpKey = $name.ToUpperInvariant()
 			$description = if ($helpContent -and $helpContent.Parameters.ContainsKey($helpKey)) { [string]$helpContent.Parameters[$helpKey] } else { '' }
+			if (!$fileExtension -and $name -match 'Manifest$' -and $description -match '\.json file\b') { $fileExtension = '.json' }
 			[pscustomobject]@{
 				Name = $name
 				TypeName = $typeName
@@ -200,7 +206,8 @@ function Get-SpsStaticCommandDescriptor {
 				ParameterSets = $sets
 				RequiredInSets = $requiredSets
 				IsArray = $typeName.EndsWith('[]')
-				PathKind = if ($typeName -match 'DirectoryInfo' -or $name -match 'Directory$') { 'Directory' } elseif ($typeName -match 'FileInfo' -or $name -match '(?:File|Json|Csv|Manifest)$') { 'File' } else { '' }
+				FileExtension = $fileExtension
+				PathKind = if ($typeName -match 'DirectoryInfo' -or $name -match 'Directory$') { 'Directory' } elseif ($fileExtension -or $typeName -match 'FileInfo' -or $name -match '(?:File|Json|Csv|Manifest)$') { 'File' } else { '' }
 				ValidateSet = @($allowedValues)
 				Description = ($description.Trim() -replace '\s+', ' ')
 				DefaultValue = if ($parameter.DefaultValue) { $parameter.DefaultValue.Extent.Text } else { '' }

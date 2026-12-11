@@ -856,6 +856,54 @@ public sealed partial class MainWindow : Window
 		UpdateFavoriteCommandButtonState();
 	}
 
+	// Seed a suffix only on the first edit. Keep the insertion point in the filename
+	// and release the suggested suffix when the operator supplies their own dot.
+	private static void EnableExtensionCompletion(TextBox input, string extension)
+	{
+		string previous = string.Empty;
+		bool suggested = false;
+		bool updating = false;
+		input.TextChanging += (_, _) =>
+		{
+			if (updating) return;
+			string value = input.Text;
+			string? replacement = null;
+			int caret = 0;
+			if (input.FocusState != FocusState.Unfocused)
+			{
+				if (previous.Length == 0 && value.Length > 0)
+				{
+					string leaf = Path.GetFileName(value);
+					if (leaf.Length > 0 && !leaf.Contains('.') && !string.IsNullOrWhiteSpace(leaf))
+					{
+						replacement = value + extension;
+						caret = value.Length;
+						suggested = true;
+					}
+				}
+				else if (suggested && value == extension)
+				{
+					replacement = string.Empty;
+					suggested = false;
+				}
+				else if (suggested && value.EndsWith("." + extension, StringComparison.Ordinal))
+				{
+					replacement = value[..^extension.Length];
+					caret = replacement.Length;
+					suggested = false;
+				}
+			}
+			if (replacement != null)
+			{
+				updating = true;
+				try { input.Text = replacement; input.Select(caret, 0); }
+				finally { updating = false; }
+			}
+			else if (!value.EndsWith(extension, StringComparison.Ordinal)) suggested = false;
+			previous = input.Text;
+		};
+	}
+
 	/// <summary>Builds native controls from static metadata without filling in or evaluating defaults.</summary>
 	private void AddParameterInput(SpsParameter parameter)
 	{
@@ -886,6 +934,11 @@ public sealed partial class MainWindow : Window
 				PlaceholderText = parameter.IsArray ? "One literal value per line" : parameter.PathKind.Length > 0 ? $"Enter {parameter.PathKind.ToLowerInvariant()} path" : parameter.IsMandatory ? "Enter a required value" : "Leave empty to use command default",
 				Style = (Style)Application.Current.Resources["ParameterInputStyle"]
 			};
+			if (!parameter.IsArray && parameter.PathKind == "File" && !string.IsNullOrEmpty(parameter.FileExtension))
+			{
+				text.PlaceholderText = $"Enter a {parameter.FileExtension} file path";
+				EnableExtensionCompletion(text, parameter.FileExtension);
+			}
 			text.TextChanged += (_, _) => ValidateInputs();
 			input = text;
 		}

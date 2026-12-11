@@ -1,5 +1,10 @@
 # Backend for the native application fixture. List/status use the real public catalog.
 $ErrorActionPreference = 'Stop'
+if ($env:SPS_NATIVE_FIXTURE_SCENARIO -eq 'Extension' -and $args[0] -eq 'list') {
+    $catalog = & (Join-Path $env:SPS_TOOLKIT_ROOT 'windows/cli/sps.ps1') @args | Out-String | ConvertFrom-Json
+    ConvertTo-Json -InputObject @($catalog | Where-Object Name -eq 'assert-task-baseline') -Depth 10
+    return
+}
 if ($args[0] -in @('list','status')) {
     & (Join-Path $env:SPS_TOOLKIT_ROOT 'windows/cli/sps.ps1') @args
     exit $LASTEXITCODE
