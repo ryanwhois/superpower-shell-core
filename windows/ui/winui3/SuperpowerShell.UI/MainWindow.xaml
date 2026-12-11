@@ -397,6 +397,9 @@
 										Padding="6,6,6,0"
 										RowDefinitions="Auto,Auto,3*,Auto,*"
 										RowSpacing="8">
+										<Grid.Resources>
+											<StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AppOutputFocusBrush"/>
+										</Grid.Resources>
 										<Grid Grid.Row="0"
 											  ColumnDefinitions="*,Auto"
 											  ColumnSpacing="12">
@@ -440,6 +443,7 @@
 											TextWrapping="Wrap"/>
 										<TextBox
 											x:Name="OutputTextBox"
+											SelectionHighlightColor="{ThemeResource AppOutputSelectionBrush}"
 											Grid.Row="2"
 											AutomationProperties.Name="Standard output"
 											PlaceholderText="Command output will appear here."
@@ -450,6 +454,7 @@
 											Text="Error Output"/>
 										<TextBox
 											x:Name="ErrorTextBox"
+											SelectionHighlightColor="{ThemeResource AppOutputSelectionBrush}"
 											Grid.Row="4"
 											MinHeight="96"
 											MaxHeight="180"
