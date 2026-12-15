@@ -88,7 +88,7 @@ Command Output streams the script’s progress and results. Error Output display
 
 ## Navigation and Accessibility
 
-Search and the category filter remain visible above the command list. The collapsible quick-access section holds pins, recent commands, sorting, and category shortcuts. Below 900 effective pixels the browser sits above the workbench; optional header details and quick access collapse to preserve space for commands.
+Open **All Categories** beside **Quick Access** to choose a category. Each tag shows the command count. The picker displays your current selection. Choose **All Categories** to keep your search text, or **Clear** to reset both filters. **Quick Access** contains pins, recent commands and sorting. Below 900 effective pixels the browser sits above the workbench.
 
 Native theme colors follow Windows light, dark, and contrast settings. Parameter descriptions, control names, inline validation, and status messages support keyboard and assistive-technology navigation.
 

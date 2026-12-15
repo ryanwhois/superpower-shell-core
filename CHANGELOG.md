@@ -4,6 +4,10 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ## Unreleased
 
+## 1.3.1 - 2026-12-15
+
+- Consolidate command categories into a single two-column picker with taller, spaced tags and keep Quick Access available in narrow windows.
+
 ## 1.3.0 - 2026-12-15
 
 - Show the installed desktop version in the title bar and synchronize product versions automatically.

@@ -169,33 +169,41 @@
 								</StackPanel>
 							</Button>
 						</Grid>
-						<StackPanel Grid.Row="2" Spacing="8">
-    <ComboBox x:Name="CategoryCombo" HorizontalAlignment="Stretch"
-        Style="{StaticResource ComboInputStyle}" AutomationProperties.Name="Command category"
-        SelectionChanged="CategoryCombo_SelectionChanged"/>
-    <Expander x:Name="QuickAccessExpander" Header="Pinned, Recent and Categories" IsExpanded="False"
-        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-        <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="8">
-                <TextBlock x:Name="CategoryCountText" Style="{StaticResource CaptionTextStyle}"/>
-                <ItemsControl x:Name="CategoryPills"/>
-                <ComboBox x:Name="SortCombo" Header="Sort Commands" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Sort commands" SelectionChanged="SortCombo_SelectionChanged">
-                    <ComboBoxItem Content="Name" Tag="Name"/>
-                    <ComboBoxItem Content="Category" Tag="Category"/>
-                </ComboBox>
-                <TextBlock x:Name="PinnedCommandHeaderText" FontWeight="SemiBold" Text="Pinned Commands"/>
-                <TextBlock x:Name="NoPinnedCommandsText" Text="Pin a command with Ctrl+P." Style="{StaticResource CaptionTextStyle}"/>
-                <ItemsControl x:Name="PinnedCommandPills"/>
-                <Button x:Name="ClearPinnedButton" Content="Clear Pinned Commands" Click="ClearPinnedButton_Click"/>
-                <TextBlock x:Name="RecentCommandHeaderText" FontWeight="SemiBold" Text="Recent Commands"/>
-                <TextBlock x:Name="NoRecentCommandsText" Text="Completed commands appear here." Style="{StaticResource CaptionTextStyle}"/>
-                <ItemsControl x:Name="RecentCommandPills"/>
-            </StackPanel>
-        </ScrollViewer>
-    </Expander>
-</StackPanel>
-<Grid Grid.Row="3">
+						<Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+							<DropDownButton x:Name="CategoryPicker" Content="All Categories" HorizontalAlignment="Stretch">
+								<DropDownButton.Flyout>
+									<Flyout x:Name="CategoryFlyout">
+										<ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+											<Grid x:Name="CategoryPills" ColumnDefinitions="*,*" ColumnSpacing="5" RowSpacing="5" Width="290" Margin="0,0,10,0"/>
+										</ScrollViewer>
+									</Flyout>
+								</DropDownButton.Flyout>
+							</DropDownButton>
+							<DropDownButton x:Name="QuickAccessButton" Grid.Column="1" Content="Quick Access"
+								AutomationProperties.Name="Quick Access" ToolTipService.ToolTip="Pinned Commands, Recent Commands and Sorting">
+								<DropDownButton.Flyout>
+									<Flyout x:Name="QuickAccessFlyout">
+										<ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+											<StackPanel Spacing="8" Width="260">
+												<ComboBox x:Name="SortCombo" Header="Sort Commands" HorizontalAlignment="Stretch"
+												AutomationProperties.Name="Sort commands" SelectionChanged="SortCombo_SelectionChanged">
+												<ComboBoxItem Content="Name" Tag="Name"/>
+												<ComboBoxItem Content="Category" Tag="Category"/>
+												</ComboBox>
+												<TextBlock x:Name="PinnedCommandHeaderText" FontWeight="SemiBold" Text="Pinned Commands"/>
+												<TextBlock x:Name="NoPinnedCommandsText" Text="Pin a command with Ctrl+P." Style="{StaticResource CaptionTextStyle}"/>
+												<ItemsControl x:Name="PinnedCommandPills"/>
+												<Button x:Name="ClearPinnedButton" Content="Clear Pinned Commands" Click="ClearPinnedButton_Click"/>
+												<TextBlock x:Name="RecentCommandHeaderText" FontWeight="SemiBold" Text="Recent Commands"/>
+												<TextBlock x:Name="NoRecentCommandsText" Text="Completed commands appear here." Style="{StaticResource CaptionTextStyle}"/>
+												<ItemsControl x:Name="RecentCommandPills"/>
+											</StackPanel>
+										</ScrollViewer>
+									</Flyout>
+								</DropDownButton.Flyout>
+							</DropDownButton>
+						</Grid>
+						<Grid Grid.Row="3">
 							<TextBlock x:Name="NoResultsText"
 									   Style="{StaticResource EmptyStateTextStyle}"
 									   Text="No commands found for this filter."

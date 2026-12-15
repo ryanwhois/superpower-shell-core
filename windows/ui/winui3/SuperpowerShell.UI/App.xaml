@@ -438,15 +438,15 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="Padding"
-						Value="12,5,12,5"/>
+						Value="6,5,6,5"/>
 				<Setter Property="CornerRadius"
 						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="FontSize"
 						Value="12"/>
 				<Setter Property="MinHeight"
-						Value="28"/>
+						Value="34"/>
 				<Setter Property="Margin"
-						Value="0,0,8,0"/>
+						Value="0"/>
 			</Style>
 
 			<Style x:Key="CategoryPillButtonSelectedStyle"
@@ -460,7 +460,7 @@
 				<Setter Property="BorderThickness"
 						Value="1"/>
 				<Setter Property="Padding"
-						Value="12,5,12,5"/>
+						Value="6,5,6,5"/>
 				<Setter Property="CornerRadius"
 						Value="{StaticResource SpsCornerRadius}"/>
 				<Setter Property="FontSize"
@@ -468,9 +468,9 @@
 				<Setter Property="FontWeight"
 						Value="SemiBold"/>
 				<Setter Property="MinHeight"
-						Value="28"/>
+						Value="34"/>
 				<Setter Property="Margin"
-						Value="0,0,8,0"/>
+						Value="0"/>
 			</Style>
 
 		</ResourceDictionary>

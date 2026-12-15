@@ -44,7 +44,6 @@ public sealed partial class MainWindow : Window
 	private SpsCommand? _selectedCommand;
 	private CancellationTokenSource? _runCancellationTokenSource;
 	private bool _isBusy;
-	private bool _isCategorySelectionSync;
 	private bool _hasLoaded;
 	private bool _selectingCatalogDefault;
 	private readonly WorkbenchUsage _usage = new(Environment.GetEnvironmentVariable("SPS_UI_USAGE_DIRECTORY") ?? Path.Combine(UiMonitoringConfiguration.LogDirectoryPath, "usage"));
@@ -107,7 +106,6 @@ public sealed partial class MainWindow : Window
 	private void ApplyResponsiveLayout(bool useNarrowLayout)
 	{
 		UserProfilePanel.Visibility = RootGrid.ActualWidth < 1180 ? Visibility.Collapsed : Visibility.Visible;
-		QuickAccessExpander.Visibility = useNarrowLayout ? Visibility.Collapsed : Visibility.Visible;
 		if (useNarrowLayout)
 		{
 			RootGrid.Padding = new Thickness(12);
@@ -214,11 +212,6 @@ public sealed partial class MainWindow : Window
 
 	private void PopulateCategories(IEnumerable<SpsCommand> commands)
 	{
-		var selectedCategory = CategoryCombo.SelectedItem as string;
-		var preferredCategory = string.IsNullOrWhiteSpace(selectedCategory)
-			? _selectedCategoryFilter
-			: selectedCategory;
-
 		_categoryCounts.Clear();
 		foreach (var command in commands)
 		{
@@ -226,61 +219,46 @@ public sealed partial class MainWindow : Window
 			_categoryCounts[category] = _categoryCounts.TryGetValue(category, out var count) ? count + 1 : 1;
 		}
 
-		var categories = commands
-			.Select(c => string.IsNullOrWhiteSpace(c.Category) ? "Uncategorized" : c.CategoryTitle)
-			.Distinct(StringComparer.OrdinalIgnoreCase)
-			.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
-			.ToList();
-
-		_isCategorySelectionSync = true;
-		CategoryCombo.ItemsSource = null;
-		var allItems = new List<string> { "All Categories" };
-		allItems.AddRange(categories);
-		CategoryCombo.ItemsSource = allItems;
-		CategoryPills.Items.Clear();
+		var categories = _categoryCounts.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+			.Prepend(AllCategoriesFilter).ToArray();
+		CategoryPills.Children.Clear();
+		CategoryPills.RowDefinitions.Clear();
 		_categoryPills.Clear();
-		foreach (var category in allItems)
+		for (var index = 0; index < categories.Length; index++)
 		{
+			var category = categories[index];
+			var count = index == 0 ? _allCommands.Count : _categoryCounts[category];
 			var pill = new Button
 			{
-				Content = string.Equals(category, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase)
-					? $"{category} ({_allCommands.Count})"
-					: $"{category} ({(_categoryCounts.TryGetValue(category, out var value) ? value : 0)})",
+				Content = $"{category} ({count})",
 				Tag = category,
-				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
-				MinHeight = 28,
-				HorizontalAlignment = HorizontalAlignment.Left
+				HorizontalAlignment = HorizontalAlignment.Stretch
 			};
 			AutomationProperties.SetName(pill, $"Filter by {category}");
 			AutomationProperties.SetHelpText(pill, $"Show only commands from {category}.");
 			pill.Click += CategoryPill_Click;
 			_categoryPills[category] = pill;
-			CategoryPills.Items.Add(pill);
+			if (index == 0 || index % 2 == 1)
+			{
+				CategoryPills.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+			}
+			Grid.SetRow(pill, (index + 1) / 2);
+			Grid.SetColumn(pill, index == 0 ? 0 : (index - 1) % 2);
+			Grid.SetColumnSpan(pill, index == 0 ? 2 : 1);
+			CategoryPills.Children.Add(pill);
 		}
 
-		var availableSelection = allItems.FirstOrDefault(c =>
-			string.Equals(c, preferredCategory, StringComparison.OrdinalIgnoreCase)) ?? AllCategoriesFilter;
-		_selectedCategoryFilter = availableSelection;
-		CategoryCombo.SelectedItem = allItems.Contains(availableSelection, StringComparer.OrdinalIgnoreCase)
-			? availableSelection
-			: "All Categories";
-		CategoryCountText.Text = categories.Count == 0
-			? "0 categories"
-			: $"{categories.Count} categor{(categories.Count == 1 ? "y" : "ies")}";
+		if (!_categoryPills.ContainsKey(_selectedCategoryFilter))
+		{
+			_selectedCategoryFilter = AllCategoriesFilter;
+		}
 		ApplyCategorySelectionState();
-		_isCategorySelectionSync = false;
 	}
 
 	private void ApplyFilter()
 	{
-		var category = CategoryCombo.SelectedItem as string ?? _selectedCategoryFilter;
+		var category = _selectedCategoryFilter;
 		var query = SearchBox.Text?.Trim() ?? string.Empty;
-		if (!string.IsNullOrWhiteSpace(category) &&
-			!string.Equals(category, AllCategoriesFilter, StringComparison.OrdinalIgnoreCase))
-		{
-			_selectedCategoryFilter = category;
-		}
-
 		var filtered = _allCommands.Where(c =>
 		{
 			var matchesCategory = category == null ||
@@ -339,7 +317,8 @@ public sealed partial class MainWindow : Window
 				Content = SpsCommand.TitleFor(commandName),
 				Tag = commandName,
 				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
-				MinHeight = 28,
+				MinHeight = 32,
+				Margin = new Thickness(0, 0, 0, 4),
 				HorizontalAlignment = HorizontalAlignment.Left,
 				IsEnabled = _allCommands.Any(c => string.Equals(c.Name, commandName, StringComparison.OrdinalIgnoreCase))
 			};
@@ -369,7 +348,8 @@ public sealed partial class MainWindow : Window
 				Content = SpsCommand.TitleFor(commandName),
 				Tag = commandName,
 				Style = (Style)Application.Current.Resources["CategoryPillButtonStyle"],
-				MinHeight = 28,
+				MinHeight = 32,
+				Margin = new Thickness(0, 0, 0, 4),
 				HorizontalAlignment = HorizontalAlignment.Left,
 				IsEnabled = isAvailable
 			};
@@ -487,6 +467,7 @@ public sealed partial class MainWindow : Window
 			return false;
 		}
 
+		QuickAccessFlyout.Hide();
 		ClearFilters();
 		CommandList.SelectedItem = selected;
 		CommandList.ScrollIntoView(selected);
@@ -511,19 +492,6 @@ public sealed partial class MainWindow : Window
 		ApplyFilter();
 	}
 
-	private void CategoryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-	{
-		if (_isCategorySelectionSync)
-		{
-			return;
-		}
-
-		if (CategoryCombo.SelectedItem is string selectedCategory)
-		{
-			SetSelectedCategory(selectedCategory);
-		}
-	}
-
 	private void CategoryPill_Click(object sender, RoutedEventArgs e)
 	{
 		if (sender is not Button { Tag: string category })
@@ -531,7 +499,8 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 
-		SetSelectedCategory(category);
+		CategoryFlyout.Hide();
+		if (category != _selectedCategoryFilter) SetSelectedCategory(category);
 	}
 
 	private void SetSelectedCategory(string category)
@@ -540,22 +509,22 @@ public sealed partial class MainWindow : Window
 			? AllCategoriesFilter
 			: category;
 
-		_isCategorySelectionSync = true;
-		var desired = _selectedCategoryFilter;
-		CategoryCombo.SelectedItem = desired;
 		ApplyCategorySelectionState();
-		_isCategorySelectionSync = false;
 		ApplyFilter();
 	}
 
 	private void ApplyCategorySelectionState()
 	{
+		CategoryPicker.Content = _selectedCategoryFilter;
+		AutomationProperties.SetName(CategoryPicker, $"Command Category: {_selectedCategoryFilter}");
 		var normalStyle = (Style)Application.Current.Resources["CategoryPillButtonStyle"];
 		var selectedStyle = (Style)Application.Current.Resources["CategoryPillButtonSelectedStyle"];
 
 		foreach (var pair in _categoryPills)
 		{
-			pair.Value.Style = string.Equals(pair.Key, _selectedCategoryFilter, StringComparison.OrdinalIgnoreCase)
+			var selected = string.Equals(pair.Key, _selectedCategoryFilter, StringComparison.OrdinalIgnoreCase);
+			AutomationProperties.SetItemStatus(pair.Value, selected ? "Selected" : string.Empty);
+			pair.Value.Style = selected
 				? selectedStyle
 				: normalStyle;
 		}
@@ -1312,9 +1281,9 @@ public sealed partial class MainWindow : Window
 		CancelRunButton.IsEnabled = CancelButton.IsEnabled;
 		CommandList.IsEnabled = !isBusy;
 		SearchBox.IsEnabled = !isBusy;
-		CategoryCombo.IsEnabled = !isBusy;
+		CategoryPicker.IsEnabled = !isBusy;
 		ClearFiltersButton.IsEnabled = !isBusy;
-		QuickAccessExpander.IsEnabled = !isBusy;
+		QuickAccessButton.IsEnabled = !isBusy;
 		if (_setSelector != null) _setSelector.IsEnabled = !isBusy;
 		foreach (var control in _parameterInputs.Values) control.IsEnabled = !isBusy;
 		RawArgsTextBox.IsEnabled = !isBusy;
