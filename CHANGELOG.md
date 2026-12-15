@@ -4,6 +4,14 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ## Unreleased
 
+## 1.4.2 - 2026-12-15
+
+- Make saved local data paths clickable in completed Workbench results and history. Preserve Unicode and remove terminal formatting from both command streams.
+
+## 1.4.1 - 2026-12-15
+
+- Align the header with the command sidebar and guard against committing local run data.
+
 ## 1.4.0 - 2026-12-15
 
 - Add on-demand GitHub release checks and checksum-verified portable Workbench installation.

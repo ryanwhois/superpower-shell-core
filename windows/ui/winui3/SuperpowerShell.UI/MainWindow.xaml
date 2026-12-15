@@ -455,6 +455,13 @@
 											AutomationProperties.Name="Standard output"
 											PlaceholderText="Command output will appear here."
 											Style="{StaticResource ConsoleTextBoxStyle}"/>
+										<ScrollViewer x:Name="LinkedScroll" Grid.Row="2" Visibility="Collapsed"
+											Background="{ThemeResource AppSurfaceBrush}" Padding="10,6"
+											HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+											<TextBlock x:Name="LinkedOutput" AutomationProperties.Name="Standard output"
+												FontFamily="Consolas" FontSize="13" TextWrapping="NoWrap"
+												IsTextSelectionEnabled="True" SelectionHighlightColor="{ThemeResource AppOutputSelectionBrush}"/>
+										</ScrollViewer>
 										<TextBlock
 											Grid.Row="3"
 											Style="{StaticResource CommandHeaderStyle}"

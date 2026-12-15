@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text;
 
 namespace SuperpowerShell.UI.Services;
@@ -41,6 +42,18 @@ public sealed class RunOutput
     internal StreamTail Diagnostic { get; }
     public RunOutput() : this(65536) { }
     internal RunOutput(int limit) { Standard = new(limit); Diagnostic = new(limit); }
-    public string Output => Standard.ToString();
-    public string Error => Diagnostic.ToString();
+    // Only link SPS receipts for local data files, never arbitrary paths in command output.
+    private static readonly Regex Receipt = new(
+        @"^Saved: (?<path>[a-z]:\\[^\r\n:<>""|?*]+\.(?:csv|json|txt|log|xml|jsonl|tsv|md)) \([0-9]+ bytes\)\r?$",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static IEnumerable<Group> SavedPaths(string text) =>
+        Receipt.Matches(text).Cast<Match>().Select(match => match.Groups["path"]);
+
+    private static readonly Regex TerminalCodes = new(
+        @"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b");
+
+    private static string PlainText(string text) => TerminalCodes.Replace(text, "");
+    public string Output => PlainText(Standard.ToString());
+    public string Error => PlainText(Diagnostic.ToString());
 }

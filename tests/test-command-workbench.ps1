@@ -246,6 +246,18 @@ Set-Content -LiteralPath $env:SPS_WORKBENCH_SENTINEL -Value 'body ran'
     Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Value "[pscustomobject]@{ Result = 'visible-table-row' } | Format-Table -AutoSize"
     $table = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()
     Assert-SpsTest ($table.Output.Contains('visible-table-row')) 'Buffered PowerShell tables survive the desktop launcher'
+    Assert-SpsTest (-not $table.Output.Contains([char]27)) 'PowerShell table headings are plain text'
+    Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Encoding utf8 -Value @'
+[Console]::Write("`e[32;1mName`e[0m ✓ København → 表`n")
+[Console]::Error.Write("`e[31mWarning`e[0m")
+'@
+    $styled = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()
+    Assert-SpsEqual -Actual $styled.Output.Trim() -Expected 'Name ✓ København → 表' -Message 'Unicode survives ANSI removal'
+    Assert-SpsEqual -Actual $styled.Error.Trim() -Expected 'Warning' -Message 'Stderr is also plain text'
+    $path = 'C:\Example Folder\Δ (1)\suspicious-processes.csv'
+    $paths = @([SuperpowerShell.UI.Services.RunOutput]::SavedPaths("Saved: $path (2300 bytes)`r`nSaved: D:\example.json (0 bytes)`nSaved: C:\unsafe.exe (1 bytes)`nSaved: \\server\share\data.csv (1 bytes)`nC:\unrelated.log"))
+    Assert-SpsEqual -Actual $paths.Count -Expected 2 -Message 'Only local SPS data receipts become links'
+    Assert-SpsEqual -Actual $paths[0].Value -Expected $path -Message 'Linked paths preserve Unicode, parentheses and spaces'
 
     Set-Content -LiteralPath $env:SPS_UI_SPS_SCRIPT -Value '$global:LASTEXITCODE = 0; throw "Controlled terminating failure"' -Encoding utf8
     $result = $exitBridge.RunToolAsync($exitCommand, $values, [string[]]@()).GetAwaiter().GetResult()

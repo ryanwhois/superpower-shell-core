@@ -323,6 +323,9 @@ public sealed class SpsBridge
 		if (_usePowerShellScript && !string.IsNullOrWhiteSpace(_spsScriptPath))
 		{
 			startInfo.FileName = _powerShellExecutable;
+			startInfo.StandardOutputEncoding = Encoding.UTF8;
+			startInfo.StandardErrorEncoding = Encoding.UTF8;
+			startInfo.Environment["NO_COLOR"] = "1";
 			startInfo.ArgumentList.Add("-NoProfile");
 			startInfo.ArgumentList.Add("-NoLogo");
 			startInfo.ArgumentList.Add("-NonInteractive");
@@ -334,6 +337,8 @@ public sealed class SpsBridge
 			// the script sees them. A fixed launcher restores JSON string tokens instead;
 			// operator text and paths never become executable PowerShell source.
 			const string launcher =
+				"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
+				"if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }; " +
 				"$invocation = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:SPS_UI_INVOCATION_DATA)) | ConvertFrom-Json; " +
 				"Remove-Item Env:SPS_UI_INVOCATION_DATA; [string[]]$invocationArguments = $invocation.Arguments; " +
 				"$global:LASTEXITCODE = 0; try { & $invocation.Script @invocationArguments; $invocationSucceeded = $?; " +

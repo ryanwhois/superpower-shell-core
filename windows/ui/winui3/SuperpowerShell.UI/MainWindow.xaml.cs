@@ -201,7 +201,7 @@ public sealed partial class MainWindow : Window
 			_monitoring.CaptureException(ex, "catalog.refresh");
 			StatusText.Text = "Unable to connect to SPS";
 			_displayedRun = null;
-			OutputTextBox.Text = ex.Message;
+			DisplayOutput(ex.Message);
 			ErrorTextBox.Text = ex.ToString();
 			ShowOperation("Connection Failure", ex.Message, InfoBarSeverity.Error);
 		}
@@ -1092,7 +1092,7 @@ public sealed partial class MainWindow : Window
 		_displayedRun = null;
 		SetBusyState(true, $"Running {command.DisplayTitle}...");
 		InvocationText.Text = preview;
-		OutputTextBox.Text = "Running...";
+		DisplayOutput("Running...");
 		ErrorTextBox.Text = string.Empty;
 		ExitCodeText.Text = "Exit code: running";
 		WorkbenchTabs.SelectedItem = ResultsTab;
@@ -1133,7 +1133,7 @@ public sealed partial class MainWindow : Window
 			if (command.Name == "compare-investigations" && runResult.Success && parameterValues.TryGetValue("OutputJson", out var comparisonPath))
 				displayOutput = FormatComparison(comparisonPath);
 			InvocationText.Text = preview;
-			OutputTextBox.Text = string.IsNullOrWhiteSpace(displayOutput) ? "(no output)" : displayOutput;
+			DisplayOutput(string.IsNullOrWhiteSpace(displayOutput) ? "(no output)" : displayOutput);
 			ErrorTextBox.Text = runResult.Error;
 			ExitCodeText.Text = $"Exit code: {runResult.ExitCode}";
 			_displayedRun = new SpsRunHistoryItem
@@ -1182,7 +1182,7 @@ public sealed partial class MainWindow : Window
 				"SPS command cancelled by the operator.",
 				MonitoringLevel.Warning,
 				new Dictionary<string, string?> { ["command"] = command.Name });
-			OutputTextBox.Text = "(cancelled)";
+			DisplayOutput("(cancelled)");
 			ExitCodeText.Text = "Exit code: cancelled";
 			_displayedRun = null;
 			ShowOperation("Cancelled", "Run was cancelled by user.", InfoBarSeverity.Warning);
@@ -1391,7 +1391,7 @@ public sealed partial class MainWindow : Window
 	{
 		_displayedRun = null;
 		SaveResultsButton.IsEnabled = false;
-		OutputTextBox.Text = string.Empty;
+		DisplayOutput(string.Empty);
 		ErrorTextBox.Text = string.Empty;
 		ExitCodeText.Text = "Exit code: not run";
 		InvocationText.Text = "No command has been run.";
@@ -1410,7 +1410,7 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 
-		OutputTextBox.Text = selectedHistory.Output;
+		DisplayOutput(selectedHistory.Output);
 		_displayedRun = selectedHistory;
 		RestoreHistoryButton.IsEnabled = !_isBusy;
 		SaveResultsButton.IsEnabled = !_isBusy;
