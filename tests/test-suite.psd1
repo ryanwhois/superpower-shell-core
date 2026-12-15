@@ -1,6 +1,7 @@
 @{
 	SchemaVersion = 1
 	Deterministic = @(
+		@{ Name = 'Windows security baseline'; Path = 'test-system-security-baseline.ps1'; TimeoutSeconds = 60 },
 		@{ Name = 'Committed candidate packaging'; Path = 'test-package-candidate.ps1'; TimeoutSeconds = 120 },
 		@{ Name = 'Scoped cloud inventory'; Path = 'test-cloud-scope.ps1'; TimeoutSeconds = 120 },
 		@{ Name = 'Typed software cleanup'; Path = 'test-typed-software-cleanup.ps1'; TimeoutSeconds = 90 },

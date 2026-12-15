@@ -1,15 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    Collect a compact Windows system security baseline.
+	Collect a compact Windows system security baseline.
 .DESCRIPTION
-    Captures host, firewall, socket, and critical service posture with bounded,
-    read-only checks comparable to Linux system security baseline coverage.
+	Captures host, firewall, socket, and critical service posture with bounded,
+	read-only checks comparable to Linux system security baseline coverage.
 .PARAMETER OutputJson
-    Path to export JSON output.
+	Path to export JSON output.
 .PARAMETER OutputCsv
-    Path to export CSV output.
+	Path to export CSV output.
 .EXAMPLE
-    pwsh ./windows/system/system-security-baseline.ps1 -OutputCsv windows-system-security-baseline.csv
+	pwsh ./windows/system/system-security-baseline.ps1 -OutputCsv windows-system-security-baseline.csv
 #>
 param(
 	[string]$OutputJson = $null,
@@ -32,7 +32,7 @@ $findings = @()
 
 <#
 .SYNOPSIS
-    Appends one baseline finding row.
+	Appends one baseline finding row.
 #>
 function Add-Finding {
 	param(
@@ -40,7 +40,7 @@ function Add-Finding {
 		[Parameter(Mandatory)] [string]$Item,
 		[Parameter(Mandatory)] [string]$Status,
 		[Parameter(Mandatory)] [string]$Details,
-		[Parameter(Mandatory)] [string]$Recommendation
+		[string]$Recommendation = ''
 	)
 
 	$script:findings += [PSCustomObject]@{
@@ -52,24 +52,53 @@ function Add-Finding {
 	}
 }
 
-try {
-	Add-Finding -Section 'Host' -Item 'ComputerName' -Status 'OK' -Details $env:COMPUTERNAME -Recommendation ''
-	Add-Finding -Section 'Host' -Item 'OSVersion' -Status 'INFO' -Details ([System.Environment]::OSVersion.VersionString) -Recommendation ''
-	Add-Finding -Section 'Host' -Item 'PowerShellVersion' -Status 'INFO' -Details $PSVersionTable.PSVersion.ToString() -Recommendation 'Prefer PowerShell 7+ for consistent script behavior.'
+$metadata = [ordered]@{
+	ComputerName = { $env:COMPUTERNAME }
+	OSVersion = { [Environment]::OSVersion.VersionString }
+	PowerShellVersion = { $PSVersionTable.PSVersion.ToString() }
 }
-catch {
-	Add-Finding -Section 'Host' -Item 'Host Metadata' -Status 'ERROR' -Details $_.Exception.Message -Recommendation 'Review host runtime access for baseline collection.'
+foreach ($item in $metadata.Keys) {
+	try {
+		$value = & $metadata[$item]
+		if ([string]::IsNullOrWhiteSpace($value)) { throw "No value returned for $item." }
+		$status = if ($item -eq 'ComputerName') { 'OK' } else { 'INFO' }
+		Add-Finding -Section Host -Item $item -Status $status -Details $value
+	}
+	catch {
+		Add-Finding -Section Host -Item $item -Status ERROR -Details $_.Exception.Message
+	}
 }
 
 try {
-	$profiles = @(Get-NetFirewallProfile -ErrorAction Stop)
+	$profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+	if (!$profiles.Count) { throw 'ActiveStore returned no firewall profiles.' }
 	foreach ($profile in $profiles) {
-		$status = if ($profile.Enabled) { 'OK' } else { 'WARNING' }
-		Add-Finding -Section 'Firewall' -Item $profile.Name -Status $status -Details "Enabled=$($profile.Enabled); DefaultInboundAction=$($profile.DefaultInboundAction); DefaultOutboundAction=$($profile.DefaultOutboundAction)" -Recommendation 'Enable firewall profiles and restrict inbound defaults where possible.'
+		$status = switch ([string]$profile.Enabled) {
+			'True' { 'OK' }
+			'False' { 'WARNING' }
+			default { 'SKIPPED' }
+		}
+		$details = "PolicyStore=ActiveStore; Enabled=$($profile.Enabled); DefaultInboundAction=$($profile.DefaultInboundAction); DefaultOutboundAction=$($profile.DefaultOutboundAction)"
+		$advice = if ($status -eq 'WARNING') { 'Review the disabled firewall profile.' } else { '' }
+		Add-Finding -Section Firewall -Item $profile.Name -Status $status -Details $details -Recommendation $advice
 	}
 }
 catch {
-	Add-Finding -Section 'Firewall' -Item 'Profile State' -Status 'SKIPPED' -Details $_.Exception.Message -Recommendation 'Run on Windows host with NetSecurity cmdlets available.'
+	Add-Finding -Section Firewall -Item 'Profile State' -Status SKIPPED -Details $_.Exception.Message
+}
+
+try {
+	$defender = Get-MpComputerStatus -ErrorAction Stop
+	$mode = $defender.AMRunningMode
+	$av = $defender.AntivirusEnabled
+	$realTime = $defender.RealTimeProtectionEnabled
+	if (!$mode -or $av -isnot [bool] -or $realTime -isnot [bool]) { throw 'Incomplete Defender protection status.' }
+	$status = if ($mode -ne 'Normal') { 'INFO' } elseif ($av -and $realTime) { 'OK' } else { 'WARNING' }
+	$advice = if ($status -ne 'OK') { 'Verify the intended antivirus provider and its real-time coverage.' } else { '' }
+	Add-Finding -Section Defender -Item Protection -Status $status -Details "AMRunningMode=$mode; AntivirusEnabled=$av; RealTimeProtectionEnabled=$realTime" -Recommendation $advice
+}
+catch {
+	Add-Finding -Section Defender -Item Protection -Status SKIPPED -Details $_.Exception.Message
 }
 
 try {
@@ -80,15 +109,16 @@ catch {
 	Add-Finding -Section 'Network' -Item 'ListeningSockets' -Status 'SKIPPED' -Details $_.Exception.Message -Recommendation 'Run where NetTCPConnection cmdlets are available.'
 }
 
-$criticalServices = @('WinDefend', 'EventLog', 'MpsSvc', 'WinRM')
-foreach ($serviceName in $criticalServices) {
+$services = @('WinDefend', 'EventLog', 'MpsSvc', 'WinRM')
+foreach ($serviceName in $services) {
 	try {
 		$service = Get-Service -Name $serviceName -ErrorAction Stop
-		$status = if ($service.Status -eq 'Running') { 'OK' } else { 'WARNING' }
-		Add-Finding -Section 'Service' -Item $serviceName -Status $status -Details "State=$($service.Status); StartType=$($service.StartType)" -Recommendation 'Investigate stopped critical security and telemetry services.'
+		$status = if ($serviceName -eq 'WinRM') { 'INFO' } elseif ($service.Status -eq 'Running') { 'OK' } else { 'WARNING' }
+		$advice = if ($status -eq 'WARNING') { 'Review the expected service state for this computer.' } else { '' }
+		Add-Finding -Section 'Service' -Item $serviceName -Status $status -Details "State=$($service.Status); StartType=$($service.StartType)" -Recommendation $advice
 	}
 	catch {
-		Add-Finding -Section 'Service' -Item $serviceName -Status 'SKIPPED' -Details 'Service not present on this host.' -Recommendation 'No action required unless service is expected.'
+		Add-Finding -Section 'Service' -Item $serviceName -Status 'SKIPPED' -Details $_.Exception.Message
 	}
 }
 

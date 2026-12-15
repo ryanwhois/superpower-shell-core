@@ -67,3 +67,7 @@ C:\Users\Public\Downloads\tool.exe,2024-10-15T08:12:00Z,alice
 - [Repository README](../../README.md)
 - [Documentation Index](../../docs/README.md)
 - [Linux Toolkit Modules](../../linux/README.md)
+
+## System Security Baseline
+
+Run `sps system-security-baseline` to export JSON and CSV findings. Firewall rows use the effective ActiveStore policy. WinRM is informational because its expected state depends on remote management requirements. Defender protection reports the operating mode, antivirus status and real-time protection separately from the service state. A skipped check indicates unavailable evidence. A passive Defender result requires checking the active antivirus provider separately.
