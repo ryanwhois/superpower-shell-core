@@ -1,6 +1,6 @@
 @{
     RootModule = 'SuperpowerShell.psm1'
-    ModuleVersion = '1.4.0'
+    ModuleVersion = '1.4.1'
     GUID = 'e6d5dfef-1c37-4f22-b735-03592d2bbbe4'
     Author = 'Superpower Shell'
     CompanyName = 'Superpower Shell'

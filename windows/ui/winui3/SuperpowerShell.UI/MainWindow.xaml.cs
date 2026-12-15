@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
 			HeaderSubtitle.Visibility = Visibility.Collapsed;
 			HeaderText.FontSize = 24;
 			HeaderCommandBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Collapsed;
+			BrandColumn.Width = GridLength.Auto;
 			BrowserColumn.Width = new GridLength(1, GridUnitType.Star);
 			PaneSeparatorColumn.Width = new GridLength(0);
 			WorkspaceColumn.Width = new GridLength(0);
@@ -129,7 +130,7 @@ public sealed partial class MainWindow : Window
 		HeaderSubtitle.Visibility = Visibility.Visible;
 		HeaderText.FontSize = 24;
 		HeaderCommandBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Right;
-		BrowserColumn.Width = new GridLength(320);
+		BrandColumn.Width = BrowserColumn.Width = new GridLength(320);
 		PaneSeparatorColumn.Width = new GridLength(10);
 		WorkspaceColumn.Width = new GridLength(1, GridUnitType.Star);
 		BrowserRow.Height = new GridLength(1, GridUnitType.Star);

@@ -15,10 +15,12 @@
 		SizeChanged="RootGrid_SizeChanged"
 		KeyDown="RootGrid_KeyDown">
 
-		<Border Grid.Row="0"
-				Style="{StaticResource HeaderCardStyle}">
-			<Grid ColumnDefinitions="Auto,Auto,*"
-				  ColumnSpacing="16">
+		<Grid Grid.Row="0" ColumnSpacing="10">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition x:Name="BrandColumn" Width="320"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+			<Border Style="{StaticResource HeaderCardStyle}">
 				<StackPanel Spacing="4"
 							VerticalAlignment="Center">
 					<StackPanel Orientation="Horizontal"
@@ -50,7 +52,10 @@
 					</StackPanel>
 				</StackPanel>
 
-				<StackPanel x:Name="UserProfilePanel" Grid.Column="1" Width="195" Spacing="4" VerticalAlignment="Center">
+				</Border>
+			<Border Grid.Column="1" Style="{StaticResource HeaderCardStyle}">
+				<Grid ColumnDefinitions="Auto,*">
+				<StackPanel x:Name="UserProfilePanel" Grid.Column="0" Width="195" Spacing="4" VerticalAlignment="Center">
     <TextBlock x:Name="ProfileText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
     <TextBlock x:Name="ProfileMetaText" Style="{StaticResource HeaderMetaSubtleTextStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -58,7 +63,7 @@
         <TextBlock x:Name="ProfileStateText" Style="{StaticResource CaptionTextStyle}"/>
     </StackPanel>
 </StackPanel>
-<Grid Grid.Column="2" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+<Grid Grid.Column="1" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
 				<CommandBar OverflowButtonVisibility="Auto"
 					x:Name="HeaderCommandBar" VerticalAlignment="Center" HorizontalAlignment="Stretch"
 					Grid.Column="0"
@@ -87,6 +92,7 @@
 				</Grid>
 			</Grid>
 		</Border>
+		</Grid>
 
 		<InfoBar
 			x:Name="OperationInfoBar"
@@ -104,9 +110,9 @@
 			<Grid x:Name="ShellGrid">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition x:Name="BrowserColumn"
-									  Width="340"/>
+									  Width="320"/>
 					<ColumnDefinition x:Name="PaneSeparatorColumn"
-									  Width="18"/>
+									  Width="10"/>
 					<ColumnDefinition x:Name="WorkspaceColumn"
 									  Width="*"/>
 				</Grid.ColumnDefinitions>
