@@ -38,7 +38,7 @@
 					<StackPanel Orientation="Horizontal"
 								Spacing="6">
 						<TextBlock
-							x:Name="StatusText"
+							x:Name="StatusText" MaxWidth="200" TextTrimming="CharacterEllipsis"
 							Style="{StaticResource CaptionTextStyle}"
 							Text="Connecting to SPS…"/>
 						<ProgressRing
@@ -58,9 +58,10 @@
         <TextBlock x:Name="ProfileStateText" Style="{StaticResource CaptionTextStyle}"/>
     </StackPanel>
 </StackPanel>
-<CommandBar
+<Grid Grid.Column="2" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+				<CommandBar OverflowButtonVisibility="Auto"
 					x:Name="HeaderCommandBar" VerticalAlignment="Center" HorizontalAlignment="Stretch"
-					Grid.Column="2"
+					Grid.Column="0"
 					AutomationProperties.Name="Application commands"
 					DefaultLabelPosition="Right"
 					IsOpen="False">
@@ -69,27 +70,21 @@
                     <AppBarButton x:Name="CompareInvestigationsButton" Label="Compare Investigations" Icon="Switch" Click="CompareInvestigations_Click"/>
                     <AppBarButton x:Name="OpenInvestigationButton" Label="Open Investigation" Icon="OpenFile" Click="OpenInvestigation_Click"/>
 				</CommandBar.PrimaryCommands>
-				<CommandBar.SecondaryCommands>
-                    <AppBarButton
-						x:Name="RefreshButton"
-						Click="RefreshButton_Click"
-						Icon="Refresh"
-						Label="Refresh"
-						Style="{StaticResource SecondaryCommandButtonStyle}"/>
-					<AppBarButton
-						x:Name="OpenLogFolderButton"
-						Click="OpenLogFolderButton_Click"
-						Icon="OpenLocal"
-						Label="Open Logs"
-						Style="{StaticResource SecondaryCommandButtonStyle}"/>
-					<AppBarButton
-						x:Name="CopyInvocationButton"
-						Click="CopyInvocationButton_Click"
-						Icon="Copy"
-						Label="Copy Last Run"
-						Style="{StaticResource SecondaryCommandButtonStyle}"/>
-				</CommandBar.SecondaryCommands>
-                </CommandBar>
+				</CommandBar>
+				<Button x:Name="MoreActionsButton" Grid.Column="1" MinHeight="44" MinWidth="44"
+						AutomationProperties.Name="More Actions" ToolTipService.ToolTip="More Actions">
+					<SymbolIcon Symbol="More"/>
+					<Button.Flyout>
+						<MenuFlyout Placement="BottomEdgeAlignedRight">
+							<MenuFlyoutItem x:Name="RefreshButton" Text="Refresh" Icon="Refresh" Click="RefreshButton_Click"/>
+							<MenuFlyoutItem Text="Open Logs" Icon="OpenLocal" Click="OpenLogFolderButton_Click"/>
+							<MenuFlyoutItem Text="Copy Last Run" Icon="Copy" Click="CopyInvocationButton_Click"/>
+							<MenuFlyoutSeparator/>
+							<MenuFlyoutItem x:Name="UpdateButton" Text="Check for Updates" Icon="Download" Click="CheckUpdates_Click"/>
+						</MenuFlyout>
+					</Button.Flyout>
+				</Button>
+				</Grid>
 			</Grid>
 		</Border>
 
@@ -411,14 +406,12 @@
 										<Grid Grid.Row="0"
 											  ColumnDefinitions="*,Auto"
 											  ColumnSpacing="12">
-											<StackPanel
-												Orientation="Horizontal"
-												Spacing="10">
+											<StackPanel Spacing="2">
 												<TextBlock
 													FontWeight="SemiBold"
 													Text="Command Output"/>
 												<TextBlock
-													x:Name="ExitCodeText"
+													x:Name="ExitCodeText" TextWrapping="Wrap"
 													AutomationProperties.LiveSetting="Polite"
 													Style="{StaticResource CaptionTextStyle}"
 													Text="Exit code: not run"/>

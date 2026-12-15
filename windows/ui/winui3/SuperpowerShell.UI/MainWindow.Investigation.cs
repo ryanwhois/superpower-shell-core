@@ -16,11 +16,11 @@ public sealed partial class MainWindow
         if (_isBusy) return;
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SuperpowerShell", "investigations", Guid.NewGuid().ToString("N"));
-        var drift = new CheckBox { Content = "Also collect scheduled tasks and Windows Update service posture" };
+        var drift = new CheckBox { Content = new TextBlock { Text = "Include Scheduled Tasks and Windows Update Service Posture", TextWrapping = TextWrapping.Wrap } };
         var dialog = new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot, Title = "Investigate This PC",
-            Content = new StackPanel { Spacing = 8, Children = { new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Collect local host facts, installed software, up to 300 services, and a 10-second performance sample (10 processes per sample).\n\nSave results to\n" + directory }, drift } },
+            Content = new ScrollViewer { Content = new StackPanel { Spacing = 8, Children = { new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Collect local host facts, installed software, up to 300 services, and a 10-second performance sample (10 processes per sample).\n\nSave results to\n" + directory }, drift } } },
             PrimaryButtonText = "Run", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -94,9 +94,9 @@ public sealed partial class MainWindow
     {
         var report = InvestigationReport.Open(path);
         var summary = new TextBlock { Text = report.Summary, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        var choices = new ComboBox { ItemsSource = report.Files.ToArray(), PlaceholderText = "Choose an evidence file" };
+        var choices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = report.Files.ToArray(), PlaceholderText = "Choose an evidence file" };
         AutomationProperties.SetName(choices, "Investigation evidence files");
-        var preview = new TextBox { IsReadOnly = true, AcceptsReturn = true, Height = 190, TextWrapping = TextWrapping.Wrap };
+        var preview = new TextBox { IsReadOnly = true, AcceptsReturn = true, Height = Math.Clamp(RootGrid.ActualHeight / 3, 100, 190), TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetName(preview, "Evidence preview");
         var chart = new StackPanel { Spacing = 4 };
         choices.SelectionChanged += (_, _) =>

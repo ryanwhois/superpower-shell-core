@@ -2,6 +2,12 @@
 
 The Windows desktop app turns the SPS catalog into a searchable, typed command form. It uses the same scripts and execution guards as the CLI. Use it to discover a command, inspect its parameters, preview the invocation, and review results without repeatedly looking up syntax.
 
+## Update the Workbench
+
+Open **More Actions (…) → Check for Updates** to query the latest stable release from `ryanwhois/superpower-shell-core`. No check runs at startup. Choose **Install and Open** to download the Windows x64 portable ZIP, verify its SHA-256 checksum and package version, and start the new copy under `%LOCALAPPDATA%\Programs\Superpower Shell\Workbench\<version>`. Existing sessions and shortcuts stay on the old version. Pin the new executable to use it on subsequent launches.
+
+Publishers should attach both `superpower-shell-ui-X.Y.Z-windows-x64-portable.zip` and its matching `.zip.sha256` file to the stable `vX.Y.Z` release. Both come from the same GitHub release, so the checksum protects against corruption and does not provide independent publisher authentication.
+
 ## Investigate This PC
 
 Select **Investigate This PC** to review the local collection and its output directory. **Run** collects host facts, installed software, up to 300 service records and a ten-second performance sample. Results show the coverage of each step. Select a JSON or CSV artifact to read a text preview, or export the summary. **Open Investigation** reopens the saved `investigation.json` offline.

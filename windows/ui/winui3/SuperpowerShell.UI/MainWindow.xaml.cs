@@ -1274,6 +1274,7 @@ public sealed partial class MainWindow : Window
 		BusyRing.IsActive = isBusy;
 		UpdateRunButtonState();
 		RefreshButton.IsEnabled = !isBusy;
+		UpdateButton.IsEnabled = !isBusy;
 		InvestigateButton.IsEnabled = !isBusy;
 		OpenInvestigationButton.IsEnabled = !isBusy;
 		CompareInvestigationsButton.IsEnabled = !isBusy;
@@ -1480,7 +1481,7 @@ public sealed partial class MainWindow : Window
 		string summary;
 		try { summary = await Task.Run(_usage.Summary); }
 		catch (Exception ex) { summary = $"Unable to read usage statistics: {ex.Message}"; }
-		var content = new TextBox { Text = summary, IsReadOnly = true, AcceptsReturn = true, MaxHeight = 400,
+		var content = new TextBox { Text = summary, IsReadOnly = true, AcceptsReturn = true, MaxHeight = Math.Clamp(RootGrid.ActualHeight - 200, 100, 400),
 			TextWrapping = TextWrapping.Wrap, Header = "Usage Across Workbench Sessions" };
 		ScrollViewer.SetVerticalScrollBarVisibility(content, ScrollBarVisibility.Auto);
 		await new ContentDialog { XamlRoot = RootGrid.XamlRoot, Title = "Usage Statistics",

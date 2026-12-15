@@ -4,6 +4,11 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ## Unreleased
 
+## 1.4.0 - 2026-12-15
+
+- Add on-demand GitHub release checks and checksum-verified portable Workbench installation.
+- Give More Actions full menu labels and improve investigation, statistics and results layouts.
+
 ## 1.3.1 - 2026-12-15
 
 - Consolidate command categories into a single two-column picker with taller, spaced tags and keep Quick Access available in narrow windows.
