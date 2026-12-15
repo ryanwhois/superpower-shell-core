@@ -8,7 +8,7 @@ Review the [public-release findings](./public-release-review.md) before deployin
 
 ## Recommendation for This Repository
 
-Use GitHub Pages if the Superpower Shell documentation is intended to be publicly readable. The repository is already hosted on GitHub, the output is fully static, custom Actions workflows are supported, TLS is automatic, and no application server is required.
+Use GitHub Pages if the SuperPowerShell documentation is intended to be publicly readable. The repository is already hosted on GitHub, the output is fully static, custom Actions workflows are supported, TLS is automatic, and no application server is required.
 
 The maintained core repository is public. Its Pages workflow builds only core documentation.
 

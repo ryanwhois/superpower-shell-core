@@ -4,7 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-	Title="Superpower Shell"
+	Title="SuperPowerShell"
 	mc:Ignorable="d">
 
 	<Grid
@@ -31,7 +31,7 @@
 						<TextBlock
 							x:Name="HeaderText"
 							Style="{StaticResource PageTitleStyle}"
-							Text="Superpower Shell"/>
+							Text="SuperPowerShell"/>
 					</StackPanel>
 					<TextBlock
 						x:Name="HeaderSubtitle"
@@ -84,6 +84,7 @@
 							<MenuFlyoutItem x:Name="RefreshButton" Text="Refresh" Icon="Refresh" Click="RefreshButton_Click"/>
 							<MenuFlyoutItem Text="Open Logs" Icon="OpenLocal" Click="OpenLogFolderButton_Click"/>
 							<MenuFlyoutItem Text="Copy Last Run" Icon="Copy" Click="CopyInvocationButton_Click"/>
+							<MenuFlyoutItem x:Name="PrivacyButton" Text="Privacy and Storage" Icon="Setting" Click="Privacy_Click"/>
 							<MenuFlyoutSeparator/>
 							<MenuFlyoutItem x:Name="UpdateButton" Text="Check for Updates" Icon="Download" Click="CheckUpdates_Click"/>
 						</MenuFlyout>

@@ -1,6 +1,6 @@
 # Windows Integration
 
-Superpower Shell exposes the Windows toolkit through three supported entry paths: the installed `sps` command, the extracted shared-runtime standalone EXE distribution, and direct PowerShell script execution from a repository checkout. Prefer SPS for discovery, standalone EXEs for portable no-install use, and direct paths for development or automation that deliberately pins a repository revision.
+SuperPowerShell exposes the Windows toolkit through three supported entry paths: the installed `sps` command, the extracted shared-runtime standalone EXE distribution, and direct PowerShell script execution from a repository checkout. Prefer SPS for discovery, standalone EXEs for portable no-install use, and direct paths for development or automation that deliberately pins a repository revision.
 
 ## Requirements
 

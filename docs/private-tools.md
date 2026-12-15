@@ -2,7 +2,7 @@
 
 ## Distribution Decision
 
-Superpower Shell separates its administration, defensive assessment, and authorized reconnaissance core from private purple-team validation and restricted-red development tooling.
+SuperPowerShell separates its administration, defensive assessment, and authorized reconnaissance core from private purple-team validation and restricted-red development tooling.
 
 **Until the scope and limits of those tools are clearly defined and reviewed, I cannot responsibly risk releasing them publicly.** Their development repository remains private. There is no promised public release date or commitment to release every capability.
 

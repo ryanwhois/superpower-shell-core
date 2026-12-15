@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Validate the Superpower Shell command surface and argument forwarding.
+    Validate the SuperPowerShell command surface and argument forwarding.
 .DESCRIPTION
     Checks module import, dynamic discovery, unique command names, JSON output,
     and transparent forwarding to a controlled PowerShell script fixture.
@@ -131,7 +131,7 @@ Set-Content -LiteralPath $env:SPS_ARGUMENT_SHAPE_RESULT -Value $Value -Encoding 
 	Assert-SpsCondition -Condition (@($catalog.Name | Group-Object | Where-Object Count -GT 1).Count -eq 0) -Message 'SPS contains duplicate command names.'
 	Assert-SpsCondition -Condition ('get-system-info' -in $catalog.Name) -Message 'SPS did not discover get-system-info.'
 	$manifestVersion = [string](Import-PowerShellDataFile -LiteralPath $moduleManifest).ModuleVersion
-	Assert-SpsCondition -Condition ((sps version) -eq "Superpower Shell $manifestVersion") -Message 'SPS did not derive its version from the module manifest.'
+	Assert-SpsCondition -Condition ((sps version) -eq "SuperPowerShell $manifestVersion") -Message 'SPS did not derive its version from the module manifest.'
 
 	$categories = @(sps categories --json --no-animation --no-color | ConvertFrom-Json)
 	Assert-SpsCondition -Condition ('system' -in $categories.Category) -Message 'SPS category navigation omitted the system category.'

@@ -235,7 +235,7 @@ Produces `superpower-shell-<version>-linux.tar.gz` and `.tar.gz.sha256`. It stag
 
 ## Automated Windows build versus release publication
 
-[`Build Superpower Shell Windows Release Artifacts`](./.github/workflows/build-main-windows.yml) runs only by manual dispatch on `main`. Pushing a source branch or tag does not run this release workflow. It runs SPS smoke tests and monitoring tests, builds the CLI, builds and validates signed standalone tools, publishes the portable UI, writes checksums, and writes schema-2 `build-manifest.json` with source commit, workflow provenance, hashes, and standalone runtime/signature details.
+[`Build SuperPowerShell Windows Release Artifacts`](./.github/workflows/build-main-windows.yml) runs only by manual dispatch on `main`. Pushing a source branch or tag does not run this release workflow. It runs SPS smoke tests and monitoring tests, builds the CLI, builds and validates signed standalone tools, publishes the portable UI, writes checksums, and writes schema-2 `build-manifest.json` with source commit, workflow provenance, hashes, and standalone runtime/signature details.
 
 The workflow requires repository secrets `SPS_CODE_SIGNING_PFX_BASE64` and `SPS_CODE_SIGNING_PFX_PASSWORD`. It imports the signing certificate for the build and removes temporary signing material afterward. Missing secrets fail the job; the workflow does not fall back to an unsigned release. Never place PFX files, passwords, or deployment configuration in source or release archives.
 

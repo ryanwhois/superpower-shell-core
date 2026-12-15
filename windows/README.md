@@ -14,7 +14,7 @@ This index links Windows toolkit modules and connects back to the repository and
 
 ## Module READMEs
 
-- [Superpower Shell CLI](./cli/README.md)
+- [SuperPowerShell CLI](./cli/README.md)
 - [Backup](./backup/README.md)
 - [Bluetooth](./bluetooth/README.md)
 - [Cloud](./cloud/README.md)

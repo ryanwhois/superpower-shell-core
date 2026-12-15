@@ -45,7 +45,7 @@ function Get-SpsToolkitRoot {
 		}
 	}
 
-	throw 'The Superpower Shell toolkit root could not be found. Reinstall SPS or set SPS_TOOLKIT_ROOT.'
+	throw 'The SuperPowerShell toolkit root could not be found. Reinstall SPS or set SPS_TOOLKIT_ROOT.'
 }
 
 function Get-SpsSynopsis {
@@ -1068,7 +1068,7 @@ function Invoke-SpsCli {
 			return
 		}
 		'^(?:version|-v|--version)$' {
-			Write-Output "Superpower Shell $script:SpsVersion"
+			Write-Output "SuperPowerShell $script:SpsVersion"
 			return
 		}
 		'^run$' {

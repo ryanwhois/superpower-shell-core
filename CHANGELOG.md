@@ -4,6 +4,10 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-15
+
+- Restore SuperPowerShell branding and add Privacy and Storage with a persistent usage recording switch.
+
 ## 1.4.2 - 2026-12-15
 
 - Make saved local data paths clickable in completed Workbench results and history. Preserve Unicode and remove terminal formatting from both command streams.

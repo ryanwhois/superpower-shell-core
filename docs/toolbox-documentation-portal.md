@@ -1,6 +1,6 @@
 # Documentation System
 
-Superpower Shell uses a conventional static documentation pipeline: Markdown is authoritative, VitePress renders the pages, and GitHub Actions can publish the generated HTML to GitHub Pages. The browser search index is produced during the build from the rendered Markdown.
+SuperPowerShell uses a conventional static documentation pipeline: Markdown is authoritative, VitePress renders the pages, and GitHub Actions can publish the generated HTML to GitHub Pages. The browser search index is produced during the build from the rendered Markdown.
 
 ## Audiences
 
@@ -16,7 +16,7 @@ The documentation supports three primary audiences:
 | --- | --- | --- |
 | `docs/*.md` | Human-readable documentation and site pages. | Maintained. |
 | `docs/.vitepress/config.mts` | Navigation, search, theme, and static-build configuration. | Maintained. |
-| `docs/.vitepress/theme/` | Small Superpower Shell visual overrides. | Maintained. |
+| `docs/.vitepress/theme/` | Small SuperPowerShell visual overrides. | Maintained. |
 | `docs/public/` | Files copied unchanged into the static site. | Maintained. |
 | `docs/.vitepress/dist/` | Deployable static HTML, CSS, JavaScript, and search data. | Generated and ignored by Git. |
 

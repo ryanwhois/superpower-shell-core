@@ -63,7 +63,7 @@ public sealed partial class MainWindow : Window
 		_monitoring = monitoring;
 		_bridge = new SpsBridge(monitoring, debugLogPath);
 		InitializeComponent();
-		Title = $"Superpower Shell v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
+		Title = $"SuperPowerShell v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
 		_systemProfileMeta = GetUserProfileMetaLabel();
 		ProfileText.Text = GetUserProfileLabel();
 		UpdateClockText();
@@ -160,7 +160,7 @@ public sealed partial class MainWindow : Window
 			}
 			else
 			{
-				StatusText.Text = "Superpower Shell UI (legacy mode)";
+				StatusText.Text = "SuperPowerShell (legacy mode)";
 			}
 
 			if (_displayedRun is null) InvocationText.Text = _bridge.InvocationSummary;

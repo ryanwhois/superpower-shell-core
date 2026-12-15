@@ -30,7 +30,7 @@ repository examples keep overrides beneath `./output/`.
 ## Runtime Initialization
 
 PowerShell tools load `script-style/tool-runtime.ps1`. Bash tools load
-`linux/utils/common.sh`. Both runtimes verify the canonical Superpower Shell
+`linux/utils/common.sh`. Both runtimes verify the canonical SuperPowerShell
 header when a tool starts and prepare declared output directories. Source-mode
 PowerShell startup may repair an outdated header idempotently; packaged files
 are immutable and are validated without rewriting.

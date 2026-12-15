@@ -1,4 +1,4 @@
-# Superpower Shell
+# SuperPowerShell
 
 See [Installation, Builds, and Releases](INSTALLATION.md) for independent CLI, autocomplete, UI, standalone and Linux setup. Linux investigation entry points include `run-linux-security-suite`, `run-linux-quick-triage`, `generate-linux-security-report`, `bootstrap-kali-toolkit`, and `authorized-surface-map`.
 
@@ -8,7 +8,7 @@ See [Installation, Builds, and Releases](INSTALLATION.md) for independent CLI, a
 
 **Inspect systems, investigate problems, review evidence, and carry out deliberate maintenance across Windows and Linux.**
 
-Superpower Shell (SPS) combines PowerShell 7+ and Bash tools for host inventory, software and package review, network diagnostics, defensive assessment, incident collection, and authorised reconnaissance. Run a single script for a specific question, use a task runner for repeatable collection, or explore the Windows command catalog through the `sps` CLI or WinUI desktop workbench.
+SuperPowerShell (SPS) combines PowerShell 7+ and Bash tools for host inventory, software and package review, network diagnostics, defensive assessment, incident collection, and authorised reconnaissance. Run a single script for a specific question, use a task runner for repeatable collection, or explore the Windows command catalog through the `sps` CLI or WinUI desktop workbench.
 
 The toolkit connects inspection with follow-up: collect structured evidence, compare snapshots, build a plan, review the proposed actions, and explicitly execute supported changes. JSON and CSV outputs make the results usable outside the terminal; report generators turn suite artifacts into readable summaries.
 

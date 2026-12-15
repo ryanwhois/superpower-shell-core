@@ -17,9 +17,9 @@
     <ApplicationIcon>Assets\Sps.ico</ApplicationIcon>
     <AppxPackageLogo>Assets\StoreLogo.png</AppxPackageLogo>
     <PackageId>com.superpowershell.ui</PackageId>
-    <PackageDisplayName>Superpower Shell UI</PackageDisplayName>
+    <PackageDisplayName>SuperPowerShell</PackageDisplayName>
     <Description>SuperpowerShell Windows desktop toolkit frontend</Description>
-    <PackageDescription>Superpower Shell toolkit WinUI client</PackageDescription>
+    <PackageDescription>SuperPowerShell toolkit WinUI client</PackageDescription>
     <ApplicationManifest>Package.appxmanifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -29,7 +29,7 @@
     <Publisher>CN=SuperpowerShell</Publisher>
     <PublisherDisplayName>SuperpowerShell</PublisherDisplayName>
     <ApplicationId>SuperpowerShell.UI</ApplicationId>
-    <ApplicationTitle>SuperpowerShell UI</ApplicationTitle>
+    <ApplicationTitle>SuperPowerShell</ApplicationTitle>
   </PropertyGroup>
 
   <ItemGroup>

@@ -52,7 +52,7 @@ Use this order for a full installability pass:
 1. Validate development prerequisites
    - `dotnet --version` works.
    - Windows App SDK tooling is available in your `dotnet` workload.
-   - The x64 unpackaged `dotnet run` command above opens a responsive `Superpower Shell` window.
+   - The x64 unpackaged `dotnet run` command above opens a responsive `SuperPowerShell` window.
 
 2. Create an MSIX and inspect output
    - `./build-winui3.ps1 -Publish -Package -Configuration Release`

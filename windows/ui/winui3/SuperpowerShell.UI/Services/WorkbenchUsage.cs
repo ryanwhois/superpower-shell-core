@@ -13,10 +13,22 @@ internal sealed class WorkbenchUsage(string directory)
     private sealed record Entry(int Version, long Sequence, DateTimeOffset TimeUtc, string Operation,
         string Command, string? RunId, string? Outcome, long? DurationMs);
 
+    public string Folder => directory;
+    private string DisabledMarker => Path.Combine(directory, ".disabled");
+    public bool Enabled => !File.Exists(DisabledMarker);
+
+    public void SetEnabled(bool enabled)
+    {
+        Directory.CreateDirectory(directory);
+        if (enabled) File.Delete(DisabledMarker);
+        else File.WriteAllText(DisabledMarker, "");
+    }
+
     public void Record(string operation, string command, string? runId = null, string? outcome = null, long? durationMs = null)
     {
         try
         {
+            if (!Enabled) return;
             Directory.CreateDirectory(directory);
             var entry = new Entry(1, ++_sequence, DateTimeOffset.UtcNow, operation, command, runId, outcome, durationMs);
             File.AppendAllText(Path.Combine(directory, _session + ".jsonl"), JsonSerializer.Serialize(entry) + "\n");

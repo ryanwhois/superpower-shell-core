@@ -1,4 +1,4 @@
-# Contributing to Superpower Shell
+# Contributing to SuperPowerShell
 
 Thank you for your interest in contributing!
 
@@ -23,4 +23,4 @@ Thank you for your interest in contributing!
 
 ---
 
-Superpower Shell · <https://about.whoisryan.chatgpt.site/>
+SuperPowerShell · <https://about.whoisryan.chatgpt.site/>

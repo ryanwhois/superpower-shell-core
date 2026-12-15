@@ -9,11 +9,11 @@
     <Identity
         Name="com.superpowershell.ui"
         Publisher="CN=SuperpowerShell"
-        Version="1.4.2.0"
+        Version="1.5.0.0"
         ProcessorArchitecture="x64" />
 
     <Properties>
-        <DisplayName>Superpower Shell UI</DisplayName>
+        <DisplayName>SuperPowerShell</DisplayName>
         <PublisherDisplayName>SuperpowerShell</PublisherDisplayName>
         <Logo>Assets\StoreLogo.png</Logo>
     </Properties>
@@ -35,7 +35,7 @@
             Executable="SuperpowerShell.UI.exe"
             EntryPoint="Windows.FullTrustApplication">
             <uap:VisualElements
-                DisplayName="SuperpowerShell UI"
+                DisplayName="SuperPowerShell"
                 Square150x150Logo="Assets\Square150x150Logo.png"
                 Square44x44Logo="Assets\Square44x44Logo.png"
                 Description="SuperpowerShell Windows toolkit frontend"

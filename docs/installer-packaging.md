@@ -1,6 +1,6 @@
 # Installer and Packaging
 
-Superpower Shell keeps three independent Windows products: the script-installable SPS CLI, the shared-runtime standalone EXE distribution, and the WinUI 3 application. They are generated from the same repository version and commit without depending on one another being installed globally.
+SuperPowerShell keeps three independent Windows products: the script-installable SPS CLI, the shared-runtime standalone EXE distribution, and the WinUI 3 application. They are generated from the same repository version and commit without depending on one another being installed globally.
 
 ## SPS CLI Package
 

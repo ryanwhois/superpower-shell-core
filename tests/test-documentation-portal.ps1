@@ -152,7 +152,7 @@ if (Test-Path -LiteralPath $distRoot -PathType Container) {
 	}
 
 	$indexHtml = Get-Content -LiteralPath (Join-Path $distRoot 'index.html') -Raw
-	foreach ($marker in @('Superpower Shell', 'Operational Documentation')) {
+	foreach ($marker in @('SuperPowerShell', 'Operational Documentation')) {
 		if (-not $indexHtml.Contains($marker, [StringComparison]::Ordinal)) {
 			throw "Generated index.html is missing: $marker"
 		}

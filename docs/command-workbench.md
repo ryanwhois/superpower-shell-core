@@ -2,6 +2,10 @@
 
 The Windows desktop app turns the SPS catalog into a searchable, typed command form. It uses the same scripts and execution guards as the CLI. Use it to discover a command, inspect its parameters, preview the invocation, and review results without repeatedly looking up syntax.
 
+## Privacy and Storage
+
+Choose **More Actions → Privacy and Storage** to inspect storage paths, open folders and view usage statistics. Turn off **Record Command Usage** to stop new usage records across windows sharing the same usage folder. Existing records, debug logs and investigation files remain available. Command output defaults to the portable installation's output directory and can vary by command. Inspect older version folders for previous exports.
+
 ## Update the Workbench
 
 Open **More Actions (…) → Check for Updates** to query the latest stable release from `ryanwhois/superpower-shell-core`. No check runs at startup. Choose **Install and Open** to download the Windows x64 portable ZIP, verify its SHA-256 checksum and package version, and start the new copy under `%LOCALAPPDATA%\Programs\Superpower Shell\Workbench\<version>`. Existing sessions and shortcuts stay on the old version. Pin the new executable to use it on subsequent launches.

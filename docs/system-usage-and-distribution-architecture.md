@@ -1,6 +1,6 @@
 # System Usage and Distribution Architecture
 
-This guide explains how to run Superpower Shell (SPS), how its operational methods relate to one another, and how the private companion fits into the distribution boundary. It is an architectural map, not a substitute for command help, the [responsible-use policy](./responsible-use.md), or explicit authorisation.
+This guide explains how to run SuperPowerShell (SPS), how its operational methods relate to one another, and how the private companion fits into the distribution boundary. It is an architectural map, not a substitute for command help, the [responsible-use policy](./responsible-use.md), or explicit authorisation.
 
 ## Operating Model
 

@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: Superpower Shell
+  name: SuperPowerShell
   text: Operational Documentation
   tagline: Safe, reviewable Windows and Linux administration, diagnostics, security posture, and packaging workflows.
   actions:
@@ -27,7 +27,7 @@ features:
 
 # Documentation
 
-This directory is the source of truth for the Superpower Shell documentation site. The site generator compiles these Markdown files into static HTML; there is no separately maintained article manifest or search-content copy.
+This directory is the source of truth for the SuperPowerShell documentation site. The site generator compiles these Markdown files into static HTML; there is no separately maintained article manifest or search-content copy.
 
 Before installing or running the toolkit, read the [canonical disclaimer](./disclaimer.md) and [responsible-use policy](./responsible-use.md).
 

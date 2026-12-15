@@ -1,4 +1,4 @@
-# Superpower Shell CLI
+# SuperPowerShell CLI
 
 `sps` is the branded PowerShell command interface for every script in the Windows toolkit. It discovers commands dynamically, so a newly added script becomes available without maintaining a separate registry.
 
@@ -82,7 +82,7 @@ The command asks for explicit confirmation. Use `sps uninstall --what-if` to pre
 ## Architecture
 
 - `SuperpowerShell.psd1` and `SuperpowerShell.psm1` provide the installable module and `sps` dispatcher.
-- `SuperpowerShellConsole.psm1` contains dependency-free branding, color, status, and task-backed progress utilities that can be extracted for other Superpower Shell tools.
+- `SuperpowerShellConsole.psm1` contains dependency-free branding, color, status, and task-backed progress utilities that can be extracted for other SuperPowerShell tools.
 - `sps.ps1` and `sps.cmd` provide a self-contained launcher for installed and portable layouts.
 
 ### Progress reporting

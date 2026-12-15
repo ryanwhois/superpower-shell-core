@@ -4,8 +4,8 @@ import { defineConfig } from 'vitepress'
 const repositoryUrl = 'https://github.com/ryanwhois/superpower-shell-core'
 
 export default defineConfig({
-  title: 'Superpower Shell',
-  description: 'Operational documentation for the Superpower Shell cross-platform administration and security toolkit.',
+  title: 'SuperPowerShell',
+  description: 'Operational documentation for the SuperPowerShell cross-platform administration and security toolkit.',
   lang: 'en-US',
   base: process.env.DOCS_BASE || '/',
   cleanUrls: true,
@@ -34,7 +34,7 @@ export default defineConfig({
     ['meta', { name: 'color-scheme', content: 'dark light' }],
   ],
   themeConfig: {
-    siteTitle: 'Superpower Shell',
+    siteTitle: 'SuperPowerShell',
     nav: [
       { text: 'Start Here', link: '/' },
       { text: 'Windows', link: '/windows-security-toolkit' },
@@ -109,7 +109,7 @@ export default defineConfig({
     },
     footer: {
       message: 'Authorized use only. Review the responsible-use policy before operating the toolkit.',
-      copyright: 'Superpower Shell',
+      copyright: 'SuperPowerShell',
     },
   },
 })

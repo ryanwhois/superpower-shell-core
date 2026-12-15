@@ -1,6 +1,6 @@
 # Release Process
 
-Superpower Shell uses one three-part version from the top-level `VERSION` file. The same value must be present in `windows/cli/SuperpowerShell/SuperpowerShell.psd1`; tests and both Windows CLI builders reject mismatches.
+SuperPowerShell uses one three-part version from the top-level `VERSION` file. The same value must be present in `windows/cli/SuperpowerShell/SuperpowerShell.psd1`; tests and both Windows CLI builders reject mismatches.
 
 ## Automatic Versioning
 
@@ -27,7 +27,7 @@ The candidate exports the selected commit through Git, ignoring working-tree cha
 
 ## Automated Windows Artifacts
 
-A manual dispatch on `main` of **Build Superpower Shell Windows Release Artifacts** runs tests and uploads one GitHub Actions artifact named `superpower-shell-<version>-main-<run-number>`.
+A manual dispatch on `main` of **Build SuperPowerShell Windows Release Artifacts** runs tests and uploads one GitHub Actions artifact named `superpower-shell-<version>-main-<run-number>`.
 
 It contains a script-installable Windows SPS CLI ZIP, the shared-runtime standalone-tools ZIP, a self-contained WinUI 3 portable ZIP with a private SPS backend, checksums, and schema-2 `build-manifest.json` provenance.
 

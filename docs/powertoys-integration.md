@@ -1,6 +1,6 @@
 # PowerToys Run and Command Palette Integration
 
-Microsoft PowerToys provides two launcher surfaces that can start Superpower Shell commands: PowerToys Run and the newer Command Palette. Both can invoke shell commands with the `>` activation command. This guide assumes the SPS CLI is already installed and `sps doctor` passes in a normal PowerShell 7 session.
+Microsoft PowerToys provides two launcher surfaces that can start SuperPowerShell commands: PowerToys Run and the newer Command Palette. Both can invoke shell commands with the `>` activation command. This guide assumes the SPS CLI is already installed and `sps doctor` passes in a normal PowerShell 7 session.
 
 ## Prerequisites
 
