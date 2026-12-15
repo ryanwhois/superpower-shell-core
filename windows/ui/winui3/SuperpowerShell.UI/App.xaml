@@ -10,6 +10,7 @@
 			</ResourceDictionary.MergedDictionaries>
 			<ResourceDictionary.ThemeDictionaries>
 				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="AppWarningBrush" Color="#896000"/>
 					<SolidColorBrush x:Key="AppOutputSelectionBrush" Color="#405AC7"/>
 					<SolidColorBrush x:Key="AppOutputFocusBrush" Color="#1A40FF"/>
 					<SolidColorBrush x:Key="AppCanvasBrush" Color="#F2F2F4"/>
@@ -22,6 +23,7 @@
 					<SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFF"/>
 				</ResourceDictionary>
 				<ResourceDictionary x:Key="Default">
+					<SolidColorBrush x:Key="AppWarningBrush" Color="#FFD166"/>
 					<SolidColorBrush x:Key="AppOutputSelectionBrush" Color="#506DDB"/>
 					<SolidColorBrush x:Key="AppOutputFocusBrush" Color="#99ADFF"/>
 					<SolidColorBrush x:Key="AppCanvasBrush" Color="#17171A"/>
@@ -34,6 +36,7 @@
 					<SolidColorBrush x:Key="AppOnAccentBrush" Color="#FFFFFF"/>
 				</ResourceDictionary>
 				<ResourceDictionary x:Key="HighContrast">
+					<SolidColorBrush x:Key="AppWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
 					<SolidColorBrush x:Key="AppOutputSelectionBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
 					<SolidColorBrush x:Key="AppOutputFocusBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
 					<SolidColorBrush x:Key="AppCanvasBrush" Color="{ThemeResource SystemColorWindowColor}"/>

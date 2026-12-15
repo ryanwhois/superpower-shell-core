@@ -103,7 +103,12 @@
 			IsClosable="True"
 			IsOpen="False"
 			Severity="Informational"
-			Style="{StaticResource InfoBarStyle}"/>
+			Style="{StaticResource InfoBarStyle}">
+			<InfoBar.Resources>
+				<StaticResource x:Key="InfoBarInformationalSeverityIconBackground" ResourceKey="AppOutputFocusBrush"/>
+				<StaticResource x:Key="InfoBarWarningSeverityIconBackground" ResourceKey="AppWarningBrush"/>
+			</InfoBar.Resources>
+		</InfoBar>
 
 		<Border
 			Grid.Row="2"
@@ -359,7 +364,7 @@
     <TextBlock
 													x:Name="RawArgsValidationText"
 													AutomationProperties.LiveSetting="Polite"
-													Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
+													Foreground="{ThemeResource AppWarningBrush}"
 													TextWrapping="Wrap"
 													Visibility="Collapsed"/>
 <TextBlock Text="Command Preview" FontWeight="SemiBold"/>
@@ -474,7 +479,7 @@
 											MinHeight="96"
 											MaxHeight="180"
 											AutomationProperties.Name="Error Output"
-											Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
+											Foreground="{ThemeResource AppDangerBrush}"
 											PlaceholderText="Errors and warnings will appear here."
 											Style="{StaticResource ConsoleTextBoxStyle}"/>
 									</Grid>
