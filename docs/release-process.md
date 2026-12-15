@@ -2,11 +2,17 @@
 
 Superpower Shell uses one three-part version from the top-level `VERSION` file. The same value must be present in `windows/cli/SuperpowerShell/SuperpowerShell.psd1`; tests and both Windows CLI builders reject mismatches.
 
+## Automatic Versioning
+
+Run `git config --local core.hooksPath .githooks` once per clone with PowerShell 7 on PATH. The pre-commit hook advances the patch for staged product changes in Windows, Linux, packaging, shared runtime or OS detection. Documentation and test-only changes keep their version. For a feature release, run `pwsh ./packaging/update-version.ps1 -Minor` before committing. A higher staged version takes precedence over the default patch. The hook synchronizes the module and MSIX identity. The desktop assembly reads VERSION directly.
+
+A push to main from a checkout without hooks triggers a fallback workflow. Wait for it to finish and pull main before packaging. The app title shows the installed desktop version. The status area reports the connected backend version. Published release checks use GitHub releases.
+
 ## Prepare the Release
 
 The public core is a reviewed snapshot with independent history. Keep the legacy repository, private companion and their build artifacts separate. Build packages from a selected public core commit and inspect the resulting archives. See the [historical release review](./public-release-review.md) for the source split.
 
-1. Update `VERSION` and the module manifest.
+1. Verify the automatically assigned version before packaging.
 2. Update `CHANGELOG.md` and affected user documentation.
 3. Restore the documentation toolchain with `npm.cmd ci`.
 4. Run `npm.cmd audit --audit-level=moderate`, `npm.cmd run docs:build`, and `npm.cmd run test:docs`.
@@ -31,25 +37,25 @@ The UI does not inspect, uninstall, or replace a separately installed CLI. The C
 
 ```powershell
 pwsh ./windows/cli/build-windows-cli-package.ps1 `
-    -OutputDirectory ./output/release/1.2.0/windows
+    -OutputDirectory ./output/release/1.3.0/windows
 pwsh ./windows/cli/build-windows-standalone-tools.ps1 `
-    -OutputDirectory ./output/release/1.2.0/windows
+    -OutputDirectory ./output/release/1.3.0/windows
 pwsh ./windows/ui/winui3/build-winui3.ps1 -Publish -Zip
 ```
 
 Expected release files:
 
-- `superpower-shell-cli-1.2.0-windows-x64.zip`
-- `superpower-shell-cli-1.2.0-windows-x64.zip.sha256`
-- `superpower-shell-tools-1.2.0-windows-x64.zip`
-- `superpower-shell-tools-1.2.0-windows-x64.zip.sha256`
-- `superpower-shell-ui-1.2.0-windows-x64-portable.zip`
-- `superpower-shell-ui-1.2.0-windows-x64-portable.zip.sha256`
+- `superpower-shell-cli-1.3.0-windows-x64.zip`
+- `superpower-shell-cli-1.3.0-windows-x64.zip.sha256`
+- `superpower-shell-tools-1.3.0-windows-x64.zip`
+- `superpower-shell-tools-1.3.0-windows-x64.zip.sha256`
+- `superpower-shell-ui-1.3.0-windows-x64-portable.zip`
+- `superpower-shell-ui-1.3.0-windows-x64-portable.zip.sha256`
 
 ## Build Linux
 
 ```bash
-OUTPUT_DIR=output/release/1.2.0/linux bash ./linux/build-linux-package.sh
+OUTPUT_DIR=output/release/1.3.0/linux bash ./linux/build-linux-package.sh
 ```
 
 ## Verify Artifacts

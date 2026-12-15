@@ -4,6 +4,11 @@ Notable changes to Superpower Shell are documented here. Versions follow semanti
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-15
+
+- Show the installed desktop version in the title bar and synchronize product versions automatically.
+- Report effective firewall and Defender state, classify optional WinRM separately, and handle PowerShell 7 ping results.
+
 ### Added
 
 - Windows desktop local investigations with streamed progress, retained cancellation results, offline evidence previews and saved-run comparisons.

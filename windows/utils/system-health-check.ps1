@@ -300,14 +300,24 @@ function Test-NetworkHealth {
 
 	# Check Internet Connectivity
 	$pingTest = Test-Connection -ComputerName $script:NetworkHealthTestHost -Count 2 -ErrorAction SilentlyContinue
-	$internetStatus = if ($pingTest) { 'OK' } else { 'WARNING' }
+	$latencies = @(foreach ($reply in $pingTest) {
+		if ($reply.PSObject.Properties['Status'] -and $reply.Status -ne 'Success') { continue }
+		if ($reply.PSObject.Properties['StatusCode'] -and $reply.StatusCode -ne 0) { continue }
+		foreach ($field in 'Latency', 'ResponseTime') {
+			if ($reply.PSObject.Properties[$field] -and $null -ne $reply.$field) {
+				$reply.$field
+				break
+			}
+		}
+	})
+	$internetStatus = if ($latencies.Count) { 'OK' } else { 'INFO' }
 	$internetColor = if ($internetStatus -eq 'OK') { 'Green' } else { 'Yellow' }
 
 	$results += [PSCustomObject]@{
-		Component      = 'Network (Internet)'
+		Component      = 'Network (ICMP)'
 		Status         = $internetStatus
-		Details        = if ($pingTest) { "Internet accessible | Avg latency: $([math]::Round(($pingTest | Measure-Object ResponseTime -Average).Average, 2)) ms" } else { 'No internet connectivity' }
-		Recommendation = if ($internetStatus -eq 'WARNING') { 'Check network cables, router, or contact ISP.' } else { '' }
+		Details        = if ($latencies.Count) { "ICMP replies | Avg latency: $([math]::Round(($latencies | Measure-Object -Average).Average, 2)) ms" } else { 'No usable ping replies. Internet connectivity is undetermined.' }
+		Recommendation = ''
 	}
 
 	Write-Host '  ✓ Internet: ' -NoNewline -ForegroundColor White

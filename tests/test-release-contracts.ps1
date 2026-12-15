@@ -24,6 +24,8 @@ $temporaryRoot = New-SpsTestDirectory -Prefix 'sps release contracts'
 
 try {
     Assert-SpsEqual -Actual ([string]$moduleManifest.ModuleVersion) -Expected $version -Message 'VERSION and the SPS module version must match'
+    $identity = ([xml](Get-Content "$repositoryRoot/windows/ui/winui3/SuperpowerShell.UI/Package.appxmanifest" -Raw)).Package.Identity
+    Assert-SpsEqual -Actual $identity.Version -Expected "$version.0" -Message 'MSIX must match VERSION'
     $plannedOutput = Join-Path $temporaryRoot 'not-created/release'
     $plan = & $builderPath -Version $version -OutputDirectory $plannedOutput -PlanOnly
     Assert-SpsEqual -Actual $plan.Version -Expected $version -Message 'PlanOnly must report the requested version'

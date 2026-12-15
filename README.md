@@ -12,7 +12,7 @@ Superpower Shell (SPS) combines PowerShell 7+ and Bash tools for host inventory,
 
 The toolkit connects inspection with follow-up: collect structured evidence, compare snapshots, build a plan, review the proposed actions, and explicitly execute supported changes. JSON and CSV outputs make the results usable outside the terminal; report generators turn suite artifacts into readable summaries.
 
-The source version is **1.2.0**, defined in [`VERSION`](./VERSION). Windows CLI, standalone EXE, WinUI 3, and Linux packages have separate builders. See the [changelog](./CHANGELOG.md) and [release process](./docs/release-process.md); a package builder in this repository does not imply a published, signed release is available.
+The current source version is recorded in [`VERSION`](./VERSION). Windows CLI, standalone EXE, WinUI 3, and Linux packages have separate builders. See the [changelog](./CHANGELOG.md) and [release process](./docs/release-process.md); a package builder in this repository does not imply a published, signed release is available.
 
 [Quick Start](#quick-start) · [Capabilities](#what-you-can-do) · [Usage Methods](#choose-how-to-use-it) · [Workflow Examples](#workflow-examples) · [Documentation](#documentation)
 
@@ -297,18 +297,18 @@ Build distributable packages:
 
 ```powershell
 # The CLI package requires PowerShell 7 only.
-pwsh ./windows/cli/build-windows-cli-package.ps1 -OutputDirectory output/release/1.2.0/windows
-pwsh ./windows/cli/build-windows-standalone-tools.ps1 -OutputDirectory output/release/1.2.0/windows
+pwsh ./windows/cli/build-windows-cli-package.ps1 -OutputDirectory output/release/1.3.0/windows
+pwsh ./windows/cli/build-windows-standalone-tools.ps1 -OutputDirectory output/release/1.3.0/windows
 
 # The self-contained UI package owns and bundles its SPS backend.
 pwsh ./windows/ui/winui3/build-winui3.ps1 -Publish -Zip
 ```
 
 ```bash
-OUTPUT_DIR=output/release/1.2.0/linux bash ./linux/build-linux-package.sh
+OUTPUT_DIR=output/release/1.3.0/linux bash ./linux/build-linux-package.sh
 ```
 
-These commands create `superpower-shell-cli-1.2.0-windows-x64.zip`, `superpower-shell-tools-1.2.0-windows-x64.zip`, a self-contained WinUI 3 ZIP with its own bundled SPS backend, and `superpower-shell-1.2.0-linux.tar.gz`. The CLI ZIP remains script-installable. Standalone development builds can be unsigned; release-ready standalone packages require a trusted, timestamped catalog signature. The standalone-tools ZIP exposes the discovered SPS command catalog as EXEs sharing a package catalog and portable PowerShell 7.6.5 runtime; keep its extracted folder intact. Release packages include adjacent SHA-256 checksums, and the top-level `VERSION` must match the `SuperpowerShell` module manifest. See [Standalone Windows Tools](./docs/standalone-tools.md) and [Installer and Packaging](./docs/installer-packaging.md).
+These commands create `superpower-shell-cli-1.3.0-windows-x64.zip`, `superpower-shell-tools-1.3.0-windows-x64.zip`, a self-contained WinUI 3 ZIP with its own bundled SPS backend, and `superpower-shell-1.3.0-linux.tar.gz`. The CLI ZIP remains script-installable. Standalone development builds can be unsigned; release-ready standalone packages require a trusted, timestamped catalog signature. The standalone-tools ZIP exposes the discovered SPS command catalog as EXEs sharing a package catalog and portable PowerShell 7.6.5 runtime; keep its extracted folder intact. Release packages include adjacent SHA-256 checksums, and the top-level `VERSION` must match the `SuperpowerShell` module manifest. See [Standalone Windows Tools](./docs/standalone-tools.md) and [Installer and Packaging](./docs/installer-packaging.md).
 
 ## Source Organisation
 

@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
 		_monitoring = monitoring;
 		_bridge = new SpsBridge(monitoring, debugLogPath);
 		InitializeComponent();
+		Title = $"Superpower Shell v{typeof(MainWindow).Assembly.GetName().Version!.ToString(3)}";
 		_systemProfileMeta = GetUserProfileMetaLabel();
 		ProfileText.Text = GetUserProfileLabel();
 		UpdateClockText();
@@ -156,7 +157,7 @@ public sealed partial class MainWindow : Window
 			var status = await _bridge.GetStatusAsync();
 			if (status is not null)
 			{
-				StatusText.Text = $"Superpower Shell v{status.Version ?? "unknown"}";
+				StatusText.Text = $"SPS Backend v{status.Version ?? "unknown"}";
 			}
 			else
 			{

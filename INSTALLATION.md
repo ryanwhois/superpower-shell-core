@@ -1,6 +1,6 @@
 # Installation, Builds, and Releases
 
-This guide covers installing the tools, choosing packages, building from source, and preparing a new release. Commands run from the repository root or the root of the extracted package unless stated otherwise. Package names use the value in [`VERSION`](./VERSION), currently `1.2.0`; examples read that file rather than choosing the next release number for you.
+This guide covers installing the tools, choosing packages, building from source, and preparing a new release. Commands run from the repository root or the root of the extracted package unless stated otherwise. Package names use the value in [`VERSION`](./VERSION); examples read that file rather than choosing the next release number for you.
 
 The maintained public source is [superpower-shell-core](https://github.com/ryanwhois/superpower-shell-core), initialized as a clean snapshot without legacy Git history. The separately maintained private companion is not included. See the [system usage and distribution architecture](./docs/system-usage-and-distribution-architecture.md) for invocation and workflow contracts.
 
@@ -137,7 +137,7 @@ Interactive installation requires typing `ACCEPT`; automation requires `-AcceptD
 On Linux / inside WSL, extract `superpower-shell-<version>-linux.tar.gz` and run the Bash tools directly, or use PowerShell 7 for the optional installer:
 
 ```bash
-tar -xzf superpower-shell-1.2.0-linux.tar.gz -C /path/to/empty/destination
+tar -xzf superpower-shell-1.3.0-linux.tar.gz -C /path/to/empty/destination
 cd /path/to/empty/destination
 bash ./linux/tasks/run-linux-quick-triage.sh --help
 
@@ -248,7 +248,7 @@ Local and CI portable UI staging both exclude `ui`, `purple` and `_restricted_re
 For a Windows ZIP and its adjacent checksum, compare the first checksum token with the calculated SHA-256:
 
 ```powershell
-$archive = './path/to/superpower-shell-cli-1.2.0-windows-x64.zip'
+$archive = './path/to/superpower-shell-cli-1.3.0-windows-x64.zip'
 $expectedHash = ((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim() -split '\s+')[0]
 $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 if ($actualHash -ine $expectedHash) { throw 'Package checksum mismatch.' }
